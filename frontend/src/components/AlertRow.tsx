@@ -3,6 +3,7 @@ import type { Alert } from '../types';
 import { alertPath } from '../store';
 import { categoryLabel, timeAgo } from '../lib';
 import { Chip, ScoreRing, SeverityChip } from './ui';
+import LangBadge from './LangBadge';
 
 /** One alert in a list. The whole row opens the DarkLens report; the "Original" link opens the source's own page. */
 export function AlertRow({ a }: { a: Alert }) {
@@ -17,6 +18,7 @@ export function AlertRow({ a }: { a: Alert }) {
           <SeverityChip severity={a.severity} />
           <Chip>{categoryLabel(a.category)}</Chip>
           {a.demo && <Chip tone="info">Demo</Chip>}
+          <LangBadge lang={a.lang} />
           <span>{a.org ? `About ${a.org}` : a.actor ? `By ${a.actor}` : a.source}</span>
           <span>{timeAgo(a.seen_at)}</span>
         </div>

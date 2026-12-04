@@ -128,6 +128,15 @@ export const IOC_LABELS: Record<string, string> = {
   item: 'Alert',
 };
 
+const LANGUAGES: Record<string, string> = {
+  en: 'English', ru: 'Russian', uk: 'Ukrainian', es: 'Spanish', pt: 'Portuguese', fr: 'French', de: 'German',
+  zh: 'Chinese', ja: 'Japanese', ko: 'Korean', ar: 'Arabic',
+};
+
+export function languageName(code: string): string {
+  return LANGUAGES[code] ?? code.toUpperCase();
+}
+
 export function iocLabel(kind: string): string {
   return IOC_LABELS[kind] ?? kind;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildClusters } from './graph';
+import { buildGroups, radialLayout } from './graph';
 import { describeSpec, isEmptySpec } from './rules';
 import { hostOf } from './lib';
 import type { GraphLink, GraphNode, RuleSpec } from './types';
@@ -8,36 +8,54 @@ const item = (id: string, score = 50): GraphNode => ({ id: `item:${id}`, kind: '
 const clue = (id: string, kind: GraphNode['kind'] = 'btc'): GraphNode => ({ id, kind, label: id });
 const link = (a: string, b: string): GraphLink => ({ source: `item:${a}`, target: b, rel: 'mentions' });
 
-describe('buildClusters', () => {
+describe('buildGroups', () => {
   it('keeps only alerts that share a clue, and drops clues that belong to one alert', () => {
     const nodes = [item('a', 90), item('b'), item('c'), clue('btc:1'), clue('org:x', 'org'), clue('org:y', 'org')];
     const links = [link('a', 'btc:1'), link('b', 'btc:1'), link('a', 'org:x'), link('c', 'org:y')];
-    const { clusters } = buildClusters(nodes, links, 1000);
-    expect(clusters).toHaveLength(1);
-    const ids = clusters[0].nodes.map((n) => n.id).sort();
-    expect(ids).toEqual(['btc:1', 'item:a', 'item:b']);
-    expect(clusters[0].items).toBe(2);
-    expect(clusters[0].shared.map((s) => s.id)).toEqual(['btc:1']);
+    const groups = buildGroups(nodes, links);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].nodes.map((n) => n.id).sort()).toEqual(['btc:1', 'item:a', 'item:b']);
+    expect(groups[0].items).toBe(2);
+    expect(groups[0].shared.map((s) => s.id)).toEqual(['btc:1']);
   });
 
   it('can be narrowed to groups around chosen alerts, and puts the most serious group first', () => {
     const nodes = [item('a', 30), item('b', 30), item('c', 95), item('d', 20), clue('btc:1'), clue('btc:2')];
     const links = [link('a', 'btc:1'), link('b', 'btc:1'), link('c', 'btc:2'), link('d', 'btc:2')];
-    const all = buildClusters(nodes, links, 1000).clusters;
-    expect(all.map((c) => c.maxScore)).toEqual([95, 30]);
-    const mine = buildClusters(nodes, links, 1000, (id) => id === 'a').clusters;
+    expect(buildGroups(nodes, links).map((g) => g.maxScore)).toEqual([95, 30]);
+    const mine = buildGroups(nodes, links, [], { keep: (id) => id === 'a' });
     expect(mine).toHaveLength(1);
     expect(mine[0].nodes.some((n) => n.id === 'item:a')).toBe(true);
   });
 
-  it('places every group inside the width and returns an empty map for no data', () => {
-    const nodes = Array.from({ length: 40 }, (_, i) => item(String(i))).concat(Array.from({ length: 20 }, (_, i) => clue(`btc:${i}`)));
-    const links = Array.from({ length: 40 }, (_, i) => link(String(i), `btc:${Math.floor(i / 2)}`));
-    const { clusters, height } = buildClusters(nodes, links, 800);
-    expect(clusters).toHaveLength(20);
-    for (const c of clusters) expect(c.x + c.w).toBeLessThanOrEqual(800);
-    expect(height).toBeGreaterThan(0);
-    expect(buildClusters([], [], 800)).toEqual({ clusters: [], height: 0 });
+  it('adds links by meaning, and each kind of link can be switched off', () => {
+    const nodes = [item('a', 80), item('b'), item('c'), item('d'), clue('btc:1')];
+    const links = [link('a', 'btc:1'), link('b', 'btc:1')];
+    const similar = [{ source: 'item:c', target: 'item:d', score: 0.7, shared: ['phishing'] }, { source: 'item:c', target: 'item:gone', score: 0.9, shared: [] }];
+    const both = buildGroups(nodes, links, similar);
+    expect(both).toHaveLength(2);
+    expect(both[1].themes).toEqual(['phishing']);
+    expect(both[1].similar).toHaveLength(1);
+    expect(buildGroups(nodes, links, similar, { meaning: false })).toHaveLength(1);
+    expect(buildGroups(nodes, links, similar, { shared: false }).map((g) => g.themes)).toEqual([['phishing']]);
+    expect(buildGroups(nodes, links, similar, { shared: false, meaning: false })).toEqual([]);
+    expect(buildGroups([], [])).toEqual([]);
+  });
+});
+
+describe('radialLayout', () => {
+  it('puts the shared clue in the middle and never stacks two nodes', () => {
+    const nodes = Array.from({ length: 30 }, (_, i) => item(String(i))).concat(clue('btc:1'));
+    const links = Array.from({ length: 30 }, (_, i) => link(String(i), 'btc:1'));
+    const [group] = buildGroups(nodes, links);
+    const { at, radius } = radialLayout(group);
+    expect(at.size).toBe(31);
+    expect(at.get('btc:1')).toEqual({ x: 0, y: 0 });
+    const points = [...at.values()];
+    for (let i = 0; i < points.length; i++) {
+      expect(Math.hypot(points[i].x, points[i].y)).toBeLessThan(radius);
+      for (let j = i + 1; j < points.length; j++) expect(Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y)).toBeGreaterThan(40);
+    }
   });
 });
 

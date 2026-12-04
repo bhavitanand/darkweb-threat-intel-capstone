@@ -7,6 +7,7 @@ import { alertPath } from '../store';
 import { useSession } from '../session';
 import type { IngestStatus, WorkspaceAlert } from '../types';
 import Gate from '../components/Gate';
+import LangBadge from '../components/LangBadge';
 import { Chip, Empty, ErrorBox, Loading, PageHead, ScoreRing, Section, SeverityChip, StatTile } from '../components/ui';
 
 /** Why this item is in your feed, in words: the alert you wrote, or the watchlist entry it mentions. */
@@ -30,6 +31,7 @@ export function PersonalRow({ a }: { a: WorkspaceAlert }) {
           <SeverityChip severity={a.severity} />
           <Chip>{categoryLabel(a.category)}</Chip>
           {a.demo && <Chip tone="info">Demo</Chip>}
+          <LangBadge lang={a.lang} />
           <span>{a.source}</span>
           <span>{timeAgo(a.seen_at)}</span>
         </div>

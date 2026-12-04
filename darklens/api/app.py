@@ -15,10 +15,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
-from .. import __version__, enrich, export, ingest, notify, observability, pipeline
+from .. import __version__, enrich, export, ingest, notify, observability, pipeline, semantic, trends
 from ..evidence import build_pack
 from ..graph import entities
 from ..mitre import techniques
+from ..nlp import language
 from ..models import Item, now_iso
 from ..nlp.classifier import evaluate, get_classifier
 from ..nlp.corpus import CATEGORIES
@@ -119,6 +120,7 @@ def _alert_row(r) -> dict:
     d["probs"] = json.loads(d["probs"])
     meta = json.loads(d.pop("meta", None) or "{}")
     d["demo"] = bool(meta.get("demo"))
+    d["lang"] = meta.get("lang") or "en"
     # Some sources (Ransomware.live) forbid re-publishing their raw data. We keep the text to score it, but never
     # return it from the API, and such alerts are left out of every export. The title, our score and the reasons,
     # and a link back to the source are shown, with attribution.
@@ -247,6 +249,9 @@ def alert(item_id: str):
     r = rows[0]
     r["iocs"] = _iocs_for(item_id)
     r["mitre"] = techniques(r["category"])
+    # `text` is already blank for sources that forbid re-publishing, so their translation is blank too.
+    r["translation"] = (language.translate(f"{r['title']}. {r['text']}"[:pipeline.MAX_SCORED_CHARS], r["lang"])
+                        if r["lang"] in language.TRANSLATABLE and r["text"] else "")
     votes = Counter(x["verdict"] for x in con().execute("SELECT verdict FROM feedback WHERE item_id=?", (item_id,)))
     r["feedback"] = {"correct": votes.get("correct", 0), "wrong": votes.get("wrong", 0)}
     return r
@@ -385,7 +390,30 @@ def graph():
         r["id"] = r["item_id"]
     g = entities.build_graph(rows)
     return {"graph": entities.to_json(g), "linked_actors": entities.linked_actors(g),
-            "campaigns": entities.campaigns(g)}
+            "campaigns": entities.campaigns(g), "similar": _similar(rows)}
+
+
+_similar_cache: dict = {}
+
+
+def _similar(rows: list[dict]) -> list[dict]:
+    """Meaning-based links between the alerts on the map. Recomputed only when the alerts on it change."""
+    key = hashlib.sha256("|".join(f"{r['id']}:{r.get('title')}" for r in rows).encode()).hexdigest()
+    if _similar_cache.get("key") != key:
+        links = semantic.similar_links(rows)
+        for link in links:
+            link["source"], link["target"] = f"item:{link['source']}", f"item:{link['target']}"
+        _similar_cache.update(key=key, links=links)
+    return _similar_cache["links"]
+
+
+@app.get("/api/analytics")
+def analytics(days: int = 30, data: str = "auto"):
+    """Counts over time, breakdowns, early warnings and a short forecast. `data` is "auto" (real alerts when there are
+    any, otherwise the demo samples), "real" or "demo": the two are never mixed."""
+    if data not in ("auto", "real", "demo"):
+        raise HTTPException(400, "data must be auto, real or demo")
+    return trends.report(_with_iocs(_rows()), days=min(max(days, 7), 90), data=data)
 
 
 @app.get("/api/watchlist")
@@ -434,7 +462,8 @@ def analyse(body: AnalyseIn):
                          [v for k, v in wl if k == "product"])
     return {"category": a.category, "confidence": round(a.confidence, 3), "score": a.score, "severity": a.severity,
             "signals": [s.to_dict() for s in a.signals], "iocs": a.iocs, "probs": a.probs,
-            "exposures": a.exposures, "truncated": a.truncated}
+            "exposures": a.exposures, "truncated": a.truncated,
+            "lang": a.lang, "translation": a.translation}
 
 
 _eval_cache: dict = {}

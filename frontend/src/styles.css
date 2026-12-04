@@ -433,22 +433,44 @@ summary { cursor: pointer; font-weight: 600; }
    Connections graph
    ====================================================================== */
 .graph-wrap { border: 1px solid var(--line-2); border-radius: var(--radius); background: #fffdf8; overflow: hidden; position: relative; }
-.graph-wrap svg { display: block; width: 100%; height: auto; touch-action: none; }
-.graph-tools { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
-.graph-tools .btn { padding: 6px 9px; }
-.g-cluster { fill: none; stroke: var(--line-2); stroke-dasharray: 2 5; }
-.g-cluster-label { font-family: var(--mono); font-size: 10px; fill: var(--ink-3); letter-spacing: 0.08em; text-transform: uppercase; }
-.g-link { stroke: var(--ink); stroke-opacity: 0.28; stroke-width: 1.2; }
-.g-link.on { stroke: var(--ink); stroke-opacity: 1; stroke-width: 2; }
-.g-node { cursor: pointer; }
-.g-node circle, .g-node rect { transition: r 0.15s, stroke-width 0.15s; }
-.g-node:hover circle { stroke-width: 3; }
-.g-node:focus-visible { outline: none; }
-.g-node:focus-visible circle { stroke: var(--amber); stroke-width: 4; }
+.graph-wrap svg { display: block; width: 100%; height: auto; max-height: 620px; padding: 12px; }
+.g-filters { justify-content: space-between; }
+.g-cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.g-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 14px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.g-card:hover { border-color: var(--ink); box-shadow: var(--lift); }
+.g-card .g-mini { grid-column: 1 / -1; display: block; width: 100%; height: 150px; margin-bottom: 8px; pointer-events: none; }
+.g-card-title { grid-column: 1; font-weight: 650; overflow-wrap: anywhere; }
+.g-card-hint { grid-column: 1; font-size: 12.5px; }
+.g-card-top { grid-column: 2; grid-row: 2 / span 2; align-self: center; font-weight: 600; }
+.g-link { stroke: var(--ink); stroke-opacity: 0.3; stroke-width: 1.4; }
+.g-link.meaning { stroke: #4a7fb5; stroke-opacity: 0.85; stroke-dasharray: 5 4; }
+.g-link.on { stroke-opacity: 1; stroke-width: 2.6; }
+.g-detail .g-node { cursor: pointer; }
+.g-num { font-size: 13px; font-weight: 700; fill: #fff; text-anchor: middle; pointer-events: none; }
 .g-label { font-size: 11.5px; font-family: var(--sans); font-weight: 600; fill: var(--ink); paint-order: stroke; stroke: #fffdf8; stroke-width: 4px; pointer-events: none; }
+.g-list { list-style: none; margin: 0; padding: 0; max-height: 540px; overflow-y: auto; }
+.g-list li { display: flex; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.g-list li.on { background: var(--amber-wash); }
+.g-badge { flex: none; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.g-why { font-size: 12px; overflow-wrap: anywhere; }
 .kinds { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12.5px; margin: 12px 0; color: var(--ink-2); }
 .kinds span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--c); border: 1px solid var(--ink); vertical-align: -1px; }
 .kinds span.sq::before { border-radius: 2px; }
+.chart { margin: 8px 0; }
+.chart-key { display: flex; gap: 16px; font-size: 12.5px; color: var(--ink-2); }
+.chart-key span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+.rank { list-style: none; margin: 0; padding: 0; }
+.rank li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 40px; gap: 10px; align-items: center; padding: 4px 0; font-size: 13.5px; }
+.rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-track { height: 9px; }
+.rank-track span { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: #4a7fb5; }
+.rank-n { text-align: right; }
+.warn svg { flex: none; }
+.warn-jump svg, .warn-new_group svg { color: var(--orange); }
+.table-scroll { overflow-x: auto; max-height: 300px; }
+.numbers { border-collapse: collapse; font-size: 13px; width: 100%; }
+.numbers th, .numbers td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+.numbers th:first-child, .numbers td:first-child { text-align: left; }
 .side-panel { position: sticky; top: 84px; }
 
 /* ----- account ----- */

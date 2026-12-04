@@ -75,7 +75,7 @@ def personal_alerts(con, wid: str, limit: int = 100) -> list[dict]:
         a = pipeline.analyse(item, sorted(set(wdom + rule_dom)), sorted(set(wmail + rule_mail)), clf, sorted(set(wprod + rule_prod)))
         if a.score <= 0:
             continue
-        low = f"{item.title}. {item.text}".lower()
+        low = f"{item.title}. {item.text} {a.translation}".lower()  # a translated post matches an English sentence
         about_you = [s for s in a.signals if s.name.startswith(_WATCH_SIGNALS)]
         entry_hits = sorted({s.evidence for s in about_you if s.evidence and s.evidence in {e["value"] for e in entries}})
         if entries and about_you and not entry_hits:
@@ -91,7 +91,7 @@ def personal_alerts(con, wid: str, limit: int = 100) -> list[dict]:
         restricted = bool(meta.get("no_redistribute"))
         out.append({"item_id": r["id"], "title": item.title, "source": item.source, "url": item.url, "seen_at": item.seen_at,
                     "org": item.org, "actor": item.actor, "category": a.category, "severity": a.severity, "score": a.score,
-                    "demo": bool(meta.get("demo")), "restricted": restricted,
+                    "demo": bool(meta.get("demo")), "restricted": restricted, "lang": a.lang,
                     "text": "" if restricted else item.text[:300],
                     "matched": sorted(set(entry_hits) | {w for h in rule_hits for w in h["evidence"]}),
                     "watch_hits": entry_hits, "rules": rule_hits,
