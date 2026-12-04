@@ -173,6 +173,10 @@ def build_router(con, lock) -> APIRouter:
     @r.put("/api/workspace/settings")
     def settings(body: SettingsIn, authorization: str | None = Header(default=None)):
         _, ws = current(authorization)
+        if body.webhook_url:  # looked up before taking the lock: a slow name lookup must not stall everyone's writes
+            why = accounts.check_webhook_url(body.webhook_url.strip())
+            if why:
+                raise HTTPException(400, why)
         with lock:
             why = accounts.set_settings(con(), ws["id"], body.digest, body.webhook_url, body.notify_min)
         if why:

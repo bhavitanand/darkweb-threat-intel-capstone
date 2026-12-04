@@ -7,8 +7,8 @@ edge or gateway limiter if the API is ever scaled out.
 Environment:
   RATE_LIMIT_PER_MIN        reads  per client per minute (default 120, 0 turns the limiter off)
   RATE_LIMIT_WRITE_PER_MIN  writes per client per minute (default 20, 0 turns write limiting off)
-  TRUST_PROXY=1             take the client address from the first X-Forwarded-For entry (set this behind Render
-                            or Vercel; a client can forge the header, so it is a soft limit there)
+  TRUST_PROXY=1             take the client address from CF-Connecting-IP, else the first X-Forwarded-For entry (set
+                            this behind Render; without a proxy a client can forge either, so it is a soft limit)
 Only /api/* is limited, and /api/health is never limited so uptime monitors are not throttled.
 """
 from __future__ import annotations
@@ -16,6 +16,8 @@ from __future__ import annotations
 import json
 import time
 from collections import deque
+
+from .guard import forwarded_ip
 
 MAX_CLIENTS = 20000
 
@@ -33,11 +35,9 @@ class RateLimitMiddleware:
 
     def _client(self, scope) -> str:
         if self.trust_proxy:
-            for k, v in scope.get("headers", []):
-                if k == b"x-forwarded-for" and v:
-                    first = v.decode("latin-1").split(",")[0].strip()
-                    if first:
-                        return first
+            first = forwarded_ip({k.decode("latin-1"): v.decode("latin-1") for k, v in scope.get("headers", [])})
+            if first:
+                return first
         client = scope.get("client")
         return client[0] if client else "unknown"
 

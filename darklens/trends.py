@@ -44,6 +44,10 @@ def _frame(rows: list[dict]) -> pd.DataFrame:
     df["day"] = pd.to_datetime(df["seen_at"].fillna("").astype(str).str[:10], format="%Y-%m-%d", errors="coerce")
     for c in ("country", "org", "actor", "title", "text", "source", "kind"):
         df[c] = df[c].fillna("").astype(str)
+    df["category"] = df["category"].fillna("uncertain").astype(str)
+    df["severity"] = df["severity"].fillna("low").astype(str)
+    df["demo"] = df["demo"].fillna(False).astype(bool)
+    df["restricted"] = df["restricted"].fillna(False).astype(bool)
     return df
 
 
@@ -159,8 +163,8 @@ def report(rows: list[dict], days: int = 30, data: str = "auto", now: datetime |
     today = pd.Timestamp((now or datetime.now(timezone.utc)).date())
     df = _frame(rows)
     if data == "auto":
-        data = "real" if (df.demo == False).any() else "demo"  # noqa: E712  (a pandas comparison)
-    df = df[df.demo.astype(bool) == (data == "demo")]
+        data = "real" if (~df.demo).any() else "demo"
+    df = df[df.demo == (data == "demo")]
     undated = int(df.day.isna().sum())
     df = df[df.day.notna() & (df.day <= today)]
     feed = df[df.category == "ioc_feed"]
@@ -173,7 +177,7 @@ def report(rows: list[dict], days: int = 30, data: str = "auto", now: datetime |
         if r.restricted:  # a source that forbids re-publishing: its indicators are not aggregated either
             continue
         for kind, counter in indicators.items():
-            counter.update(set((r.iocs or {}).get(kind, [])))
+            counter.update(set(r.iocs.get(kind, []) if isinstance(r.iocs, dict) else []))
 
     series = {"all": forecast(threats.day, today),
               "ransomware": forecast(threats[threats.category == "ransomware_leak"].day, today)}
