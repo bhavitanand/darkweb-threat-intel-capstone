@@ -229,7 +229,7 @@ def check_webhook_url(url: str) -> str | None:
         return "Only the standard https port is allowed."
     try:
         infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
-    except OSError:
+    except (OSError, ValueError):  # ValueError covers a host name that cannot even be encoded
         return "That address could not be found."
     for info in infos:
         try:

@@ -11,6 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
@@ -20,10 +21,11 @@ from ..evidence import build_pack
 from ..graph import entities
 from ..mitre import techniques
 from ..nlp import language
-from ..models import Item, now_iso
+from ..models import Item, now_iso, safe_url
 from ..nlp.classifier import evaluate, get_classifier
 from ..nlp.corpus import CATEGORIES
 from ..store import db
+from .guard import GuardMiddleware, forwarded_ip
 from .ratelimit import RateLimitMiddleware
 
 DASH = Path(__file__).resolve().parents[2] / "dashboard" / "index.html"
@@ -65,6 +67,25 @@ async def _unexpected(request: Request, exc: Exception):
         return JSONResponse({"detail": "That input contains characters that cannot be stored."}, status_code=400)
     raise exc
 
+
+@app.exception_handler(RequestValidationError)
+async def _invalid(request: Request, exc: RequestValidationError):
+    """The standard answer repeats the rejected input back. That input can be huge, or hold values that cannot be put
+    in a reply (an infinite number, half of a surrogate pair), which turned a bad request into a 500. Say what was
+    wrong and where, and leave the input out."""
+    detail = []
+    for e in exc.errors()[:5]:
+        item = {"type": e.get("type", ""), "msg": e.get("msg", "Invalid input"),
+                "loc": [p if isinstance(p, int) else str(p)[:60].encode("ascii", "replace").decode() for p in e.get("loc", ())]}
+        limit = (e.get("ctx") or {}).get("max_length")
+        if isinstance(limit, int):
+            item["ctx"] = {"max_length": limit}
+        detail.append(item)
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
+# Inside CORS, so a refusal still carries CORS headers.
+app.add_middleware(GuardMiddleware)
 
 # Order matters: middleware added last is outermost. CORS goes last so even a 429 carries CORS headers.
 app.add_middleware(RateLimitMiddleware, read_per_min=_int_env("RATE_LIMIT_PER_MIN", 120),
@@ -121,6 +142,7 @@ def _alert_row(r) -> dict:
     meta = json.loads(d.pop("meta", None) or "{}")
     d["demo"] = bool(meta.get("demo"))
     d["lang"] = meta.get("lang") or "en"
+    d["url"] = safe_url(d.get("url"))  # rows stored before links were checked
     # Some sources (Ransomware.live) forbid re-publishing their raw data. We keep the text to score it, but never
     # return it from the API, and such alerts are left out of every export. The title, our score and the reasons,
     # and a link back to the source are shown, with attribution.
@@ -164,15 +186,17 @@ def _with_iocs(rows: list[dict]) -> list[dict]:
 
 def _client_ip(request: Request) -> str:
     if os.getenv("TRUST_PROXY") == "1":
-        xff = request.headers.get("x-forwarded-for", "")
-        if xff.split(",")[0].strip():
-            return xff.split(",")[0].strip()
+        forwarded = forwarded_ip(request.headers)
+        if forwarded:
+            return forwarded
     return request.client.host if request.client else "unknown"
 
 
 def _voter(request: Request) -> str:
-    """An anonymous, salted hash so one visitor gets one vote per alert without storing their address."""
-    raw = f"{os.getenv('VOTER_SALT', 'darklens')}|{_client_ip(request)}|{request.headers.get('user-agent', '')}"
+    """An anonymous, salted hash so one visitor gets one vote per alert without storing their address. The browser name
+    is deliberately not part of it: a script could change it and vote any number of times. (People who share one
+    address share one vote.)"""
+    raw = f"{os.getenv('VOTER_SALT', 'darklens')}|{_client_ip(request)}"
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
@@ -374,7 +398,7 @@ def taxii_objects(cid: str, limit: int = Query(500, ge=1, le=1000), next: str = 
 @app.get("/api/alerts/{item_id}/evidence", response_class=HTMLResponse)
 def evidence(item_id: str):
     page, _ = build_pack(alert(item_id))
-    return HTMLResponse(page)
+    return HTMLResponse(page, headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"})
 
 
 GRAPH_MAX_ALERTS = 300
@@ -407,13 +431,24 @@ def _similar(rows: list[dict]) -> list[dict]:
     return _similar_cache["links"]
 
 
+_analytics_cache: dict = {}
+
+
 @app.get("/api/analytics")
 def analytics(days: int = 30, data: str = "auto"):
     """Counts over time, breakdowns, early warnings and a short forecast. `data` is "auto" (real alerts when there are
     any, otherwise the demo samples), "real" or "demo": the two are never mixed."""
     if data not in ("auto", "real", "demo"):
         raise HTTPException(400, "data must be auto, real or demo")
-    return trends.report(_with_iocs(_rows()), days=min(max(days, 7), 90), data=data)
+    days = min(max(days, 7), 90)
+    # Building the report reads every alert, so it is kept until the stored alerts (or the date) change.
+    state = con().execute("SELECT COUNT(*) c, MAX(created_at) m FROM alerts").fetchone()
+    key = (days, data, state["c"], state["m"], now_iso()[:10])
+    if key not in _analytics_cache:
+        if len(_analytics_cache) >= 32:
+            _analytics_cache.clear()
+        _analytics_cache[key] = trends.report(_with_iocs(_rows()), days=days, data=data)
+    return _analytics_cache[key]
 
 
 @app.get("/api/watchlist")
@@ -423,6 +458,11 @@ def watchlist():
 
 @app.post("/api/watchlist")
 def watch_add(w: WatchIn):
+    # This one list is shared: an entry changes the scores every visitor sees, needs no sign-in and cannot be removed.
+    # That is fine on your own machine and not on a public server, where people have private watchlists instead.
+    hosted = os.getenv("RENDER") or os.getenv("TRUST_PROXY") == "1"
+    if hosted and os.getenv("PUBLIC_WATCHLIST") != "1":
+        raise HTTPException(403, "The shared watchlist is read-only on this server. Sign in to keep your own.")
     value = w.value.strip().lower()
     if w.kind not in ("domain", "email", "product"):
         raise HTTPException(400, "kind must be domain, email or product")
