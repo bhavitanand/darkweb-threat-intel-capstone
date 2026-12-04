@@ -205,7 +205,7 @@ def run(offline: bool = True, con=None, items: list[Item] | None = None) -> dict
     n_alerts = 0
     for it in items:
         a = analyse(it, wdom, wmail, clf, wprod)
-        it.text = mask_combolist(it.text)  # never persist plaintext passwords
+        it.title, it.text = mask_combolist(it.title), mask_combolist(it.text)  # never persist plaintext passwords
         if a.lang != "en":
             it.meta["lang"] = a.lang
         db.upsert_item(con, it)

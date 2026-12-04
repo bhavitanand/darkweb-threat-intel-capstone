@@ -119,3 +119,31 @@ def test_trends_survive_rows_with_missing_fields():
     got = trends.report([row, {}, {"seen_at": None}], now=datetime(2026, 12, 5, tzinfo=timezone.utc))
     json.dumps(got, allow_nan=False)
     assert got["totals"]["threats"] == 1
+
+
+LEAK = "Database dump, 2 million rows, emails and hashes: alice@granite-bank.example:Winter2026! bob@granite-bank.example:Passw0rd1 carol@granite-bank.example:Qwerty123"
+
+
+def test_leaked_passwords_never_reach_evidence_storage_or_any_reply(client):
+    from darklens import pipeline
+
+    con = db.connect()
+    pipeline.run(con=con, items=[Item(source="forum:demo", kind="post", title="dump dave@x.example:Hunter2222", text=LEAK)])
+    stored = " ".join(str(tuple(r)) for t in ("items", "alerts", "iocs") for r in con.execute(f"SELECT * FROM {t}"))
+    served = client.get("/api/alerts?limit=5000").text + client.get("/api/export/alerts.csv").text + client.get("/api/export/stix.json").text
+    for row in client.get("/api/alerts?limit=5000").json():
+        served += client.get(f"/api/alerts/{row['item_id']}/evidence").text
+    for secret in ("Winter2026", "Passw0rd1", "Qwerty123", "Hunter2222"):
+        assert secret not in stored and secret not in served, secret
+    assert "alice@granite-bank.example:W***" in served  # still recognisable as a leaked login
+
+
+def test_evidence_stored_before_the_fix_is_masked_when_served(client):
+    import json
+
+    con = db.connect()
+    first = client.get("/api/alerts").json()[0]["item_id"]
+    old = [{"name": "DL-CRD-001 x", "score": 80, "why": "w", "evidence": "alice@granite-bank.example:Winter2026!", "full": False}]
+    con.execute("UPDATE alerts SET signals=? WHERE item_id=?", (json.dumps(old), first))
+    con.commit()
+    assert "Winter2026" not in client.get(f"/api/alerts/{first}").text + client.get(f"/api/alerts/{first}/evidence").text

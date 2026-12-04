@@ -5,7 +5,7 @@ import { useToken } from '../auth';
 import { useAsync } from '../hooks';
 import { SEVERITY_META, SEVERITY_ORDER, TONE_HEX, iocLabel, severityFromScore, severityMeta } from '../lib';
 import { alertPath } from '../store';
-import { buildGroups, radialLayout } from '../graph';
+import { MAX_DRAWN, buildGroups, radialLayout, trimGroup } from '../graph';
 import type { Group } from '../graph';
 import type { GraphNode } from '../types';
 import { Empty, ErrorBox, Loading, PageHead, Section } from '../components/ui';
@@ -47,7 +47,8 @@ interface PictureProps {
   onFocus?: (id: string | null) => void;
 }
 
-function Picture({ group, label, detail = false, focus = null, onFocus }: PictureProps) {
+function Picture({ group: whole, label, detail = false, focus = null, onFocus }: PictureProps) {
+  const group = useMemo(() => trimGroup(whole), [whole]);
   const { at, radius } = useMemo(() => radialLayout(group), [group]);
   const numbers = useMemo(() => numbered(group), [group]);
   const edges = [...group.links.map((l) => ({ ...l, meaning: false })), ...group.similar.map((l) => ({ source: l.source, target: l.target, meaning: true }))];
@@ -107,6 +108,7 @@ function Detail({ group, titleOf, onClose }: { group: Group; titleOf: (id: strin
       </div>
       <div className="split">
         <div className="graph-wrap">
+          {group.items > MAX_DRAWN && <p className="muted g-note">The map shows the {MAX_DRAWN} most serious of {group.items} alerts. All of them are in the list.</p>}
           <Picture group={group} detail focus={focus} onFocus={setFocus} label={`Map of ${groupTitle(group)}. The same information is listed beside it.`} />
         </div>
         <Section title="Alerts in this group" hint="Numbers match the map. A link is a hint to check, not proof.">
