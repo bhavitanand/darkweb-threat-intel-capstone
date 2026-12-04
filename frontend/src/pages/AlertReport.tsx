@@ -1,7 +1,8 @@
 import { ArrowLeft, ExternalLink, FileText } from 'lucide-react';
 import { api } from '../api';
 import { useAsync } from '../hooks';
-import { hostOf, timeAgo } from '../lib';
+import { hostOf, languageName, timeAgo } from '../lib';
+import LangBadge from '../components/LangBadge';
 import { IocList, ProbBars, SignalList, Verdict } from '../components/parts';
 import FeedbackCard from '../components/FeedbackCard';
 import SourceCredit from '../components/SourceCredit';
@@ -31,6 +32,9 @@ export default function AlertReport({ id }: { id: string }) {
         <div className="stack">
           <header>
             <h1>{a.title || '(untitled post)'}</h1>
+            {a.lang && a.lang !== 'en' && (
+              <p><LangBadge lang={a.lang} /> <span className="muted">Written in {languageName(a.lang)}.{a.translation ? ' Scored from a word-list translation, shown below.' : ' DarkLens cannot translate this language yet, so its score may be too low.'}</span></p>
+            )}
             {a.demo && (
               <p><Chip tone="info">Demo</Chip> <span className="muted">This is made-up sample data, not a real incident.</span></p>
             )}
@@ -50,6 +54,12 @@ export default function AlertReport({ id }: { id: string }) {
           </header>
 
           <Verdict score={a.score} severity={a.severity} category={a.category} confidence={a.confidence} />
+
+          {a.translation && (
+            <Section title="What it says, roughly" hint="Security words only, translated from a built-in list. Not a full translation: check the original before acting.">
+              <div className="fulltext">{a.translation}</div>
+            </Section>
+          )}
 
           <Section title="Why it got this score" hint="Each warning sign the system found, from strongest to weakest. The final score combines them so several weak signs add up.">
             <SignalList signals={a.signals} />

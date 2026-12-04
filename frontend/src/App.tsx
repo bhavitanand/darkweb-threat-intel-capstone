@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { BellRing, Inbox, Network, Plug, Radio, ScanSearch } from 'lucide-react';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { BellRing, Inbox, Network, Plug, Radio, ScanSearch, TrendingUp } from 'lucide-react';
+import { Loading } from './components/ui';
 import { BASE } from './api';
 import { RANSOMWARE_LIVE_URL, REPO_URL } from './lib';
 import { useRoute } from './store';
@@ -17,6 +18,9 @@ import Analyse from './pages/Analyse';
 import SignIn from './pages/SignIn';
 import Workspace from './pages/Workspace';
 
+// The charts library is large, so it is downloaded only when someone opens Trends.
+const Analytics = lazy(() => import('./pages/Analytics'));
+
 const DEFAULT_TITLE = document.title;
 
 /** Signed in, the menu is the product. Signed out, it is the public feed, the post checker and a way in. */
@@ -24,6 +28,7 @@ const NAV_IN = [
   { name: 'home', href: '#/home', label: 'My alerts', Icon: Inbox },
   { name: 'rules', href: '#/rules', label: 'Set alerts', Icon: BellRing },
   { name: 'graph', href: '#/graph', label: 'Connections', Icon: Network },
+  { name: 'trends', href: '#/trends', label: 'Trends', Icon: TrendingUp },
   { name: 'alerts', href: '#/alerts', label: 'Live feed', Icon: Radio },
   { name: 'connectors', href: '#/connectors', label: 'Connectors', Icon: Plug },
   { name: 'analyse', href: '#/analyse', label: 'Check a post', Icon: ScanSearch },
@@ -31,10 +36,11 @@ const NAV_IN = [
 const NAV_OUT = [
   { name: 'alerts', href: '#/alerts', label: 'Live feed', Icon: Radio },
   { name: 'graph', href: '#/graph', label: 'Connections', Icon: Network },
+  { name: 'trends', href: '#/trends', label: 'Trends', Icon: TrendingUp },
   { name: 'analyse', href: '#/analyse', label: 'Check a post', Icon: ScanSearch },
 ] as const;
 const TITLES: Record<string, string> = {
-  home: 'My alerts', rules: 'Set alerts', graph: 'Connections', alerts: 'Live feed', connectors: 'Connectors', analyse: 'Check a post',
+  home: 'My alerts', rules: 'Set alerts', graph: 'Connections', trends: 'Trends', alerts: 'Live feed', connectors: 'Connectors', analyse: 'Check a post',
   workspace: 'Workspace', alert: 'Alert report', signin: 'Sign in',
 };
 
@@ -78,6 +84,7 @@ function page(route: Route, signedIn: boolean) {
     case 'alerts': return <Alerts />;
     case 'alert': return <AlertReport id={route.id} />;
     case 'graph': return <Graph />;
+    case 'trends': return <Suspense fallback={<Loading what="the trends" />}><Analytics /></Suspense>;
     case 'connectors': return <Connectors />;
     case 'analyse': return <Analyse />;
     case 'signin': return <SignIn token={route.token} />;

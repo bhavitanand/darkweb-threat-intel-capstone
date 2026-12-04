@@ -1,23 +1,131 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as RPointerEvent, WheelEvent as RWheelEvent } from 'react';
-import { Maximize2, Minus, Plus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { api } from '../api';
 import { useToken } from '../auth';
 import { useAsync } from '../hooks';
-import { SEVERITY_META, SEVERITY_ORDER, TONE_HEX, categoryLabel, iocLabel, severityFromScore, severityMeta } from '../lib';
+import { SEVERITY_META, SEVERITY_ORDER, TONE_HEX, iocLabel, severityFromScore, severityMeta } from '../lib';
 import { alertPath } from '../store';
-import { buildClusters } from '../graph';
-import type { Cluster } from '../graph';
-import { Chip, Empty, ErrorBox, Loading, PageHead, Section, SeverityChip } from '../components/ui';
+import { buildGroups, radialLayout } from '../graph';
+import type { Group } from '../graph';
+import type { GraphNode } from '../types';
+import { Empty, ErrorBox, Loading, PageHead, Section } from '../components/ui';
 import SourceCredit from '../components/SourceCredit';
 
-const W = 1000;
 const CLUE_COLOR: Record<string, string> = {
   actor: '#1b1a17', org: '#756f63', btc: '#ffb020', eth: '#ffb020', xmr: '#ffb020', trx: '#ffb020',
   email: '#2c4a6e', domain: '#2c4a6e', ipv4: '#4f6b4a', sha256: '#c5b99f', md5: '#c5b99f', onion: '#6b3f7a', cve: '#b3261e',
 };
+const PAGE = 9;
 const itemColor = (score?: number) => TONE_HEX[severityMeta(severityFromScore(score ?? 0)).tone];
 const short = (s: string, n = 22) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const clueText = (n: GraphNode) => n.id.replace(/^[a-z0-9]+:/, '');
+
+/** One line that says what holds a group together. */
+function groupTitle(g: Group): string {
+  if (g.shared.length) return short(clueText(g.shared[0]), 32);
+  return g.themes.length ? `Similar: ${g.themes.join(', ')}` : 'Similar alerts';
+}
+
+function groupHint(g: Group): string {
+  const by: string[] = [];
+  if (g.shared.length) by.push(`same ${iocLabel(g.shared[0].kind).toLowerCase()}`);
+  if (g.similar.length) by.push('similar meaning');
+  return `${g.items} alerts · ${by.join(' and ')}`;
+}
+
+/** Alerts numbered most serious first, so the picture and the list beside it can be matched without crowding labels. */
+function numbered(g: Group): Map<string, number> {
+  const items = g.nodes.filter((n) => n.kind === 'item').sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.id.localeCompare(b.id));
+  return new Map(items.map((n, i) => [n.id, i + 1]));
+}
+
+interface PictureProps {
+  group: Group;
+  label: string;
+  detail?: boolean;
+  focus?: string | null;
+  onFocus?: (id: string | null) => void;
+}
+
+function Picture({ group, label, detail = false, focus = null, onFocus }: PictureProps) {
+  const { at, radius } = useMemo(() => radialLayout(group), [group]);
+  const numbers = useMemo(() => numbered(group), [group]);
+  const edges = [...group.links.map((l) => ({ ...l, meaning: false })), ...group.similar.map((l) => ({ source: l.source, target: l.target, meaning: true }))];
+  const near = new Set(focus ? edges.flatMap((e) => (e.source === focus ? [e.target] : e.target === focus ? [e.source] : [])) : []);
+  // Clue names hang under their node, so the large view needs room at the sides and the bottom.
+  const side = radius + (detail ? 70 : 0);
+  return (
+    <svg viewBox={`${-side} ${-radius} ${side * 2} ${radius * 2 + (detail ? 14 : 0)}`} role={detail ? 'group' : 'img'} aria-label={label}
+      className={detail ? 'g-detail' : 'g-mini'}>
+      {edges.map((e, i) => {
+        const a = at.get(e.source), b = at.get(e.target);
+        if (!a || !b) return null;
+        const on = focus !== null && (e.source === focus || e.target === focus);
+        return <line key={i} className={`g-link${e.meaning ? ' meaning' : ''}${on ? ' on' : ''}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
+      })}
+      {group.nodes.map((n) => {
+        const p = at.get(n.id);
+        if (!p) return null;
+        const item = n.kind === 'item';
+        const dim = focus !== null && n.id !== focus && !near.has(n.id);
+        const shape = item
+          ? <circle cx={p.x} cy={p.y} r={14} fill={itemColor(n.score)} stroke="#1b1a17" strokeWidth={1.4} />
+          : <rect x={p.x - 8} y={p.y - 8} width={16} height={16} rx="2" transform={`rotate(45 ${p.x} ${p.y})`} fill={CLUE_COLOR[n.kind] ?? '#756f63'} stroke="#1b1a17" strokeWidth={1.2} />;
+        return (
+          <g key={n.id} className="g-node" opacity={dim ? 0.2 : 1} onMouseEnter={() => onFocus?.(n.id)} onMouseLeave={() => onFocus?.(null)}
+            onClick={detail && item ? () => { window.location.hash = alertPath(n.id.replace(/^item:/, '')); } : undefined}>
+            {detail && <title>{item ? `Alert ${numbers.get(n.id)}: ${n.label}` : `${iocLabel(n.kind)}: ${clueText(n)}`}</title>}
+            {shape}
+            {detail && item && <text className="g-num" x={p.x} y={p.y + 4}>{numbers.get(n.id)}</text>}
+            {detail && !item && <text className="g-label" x={p.x} y={p.y + 26} textAnchor="middle">{short(clueText(n), 26)}</text>}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function Detail({ group, titleOf, onClose }: { group: Group; titleOf: (id: string) => string; onClose: () => void }) {
+  const [focus, setFocus] = useState<string | null>(null);
+  const numbers = numbered(group);
+  const nodeById = new Map(group.nodes.map((n) => [n.id, n]));
+  /** Why this alert is in the group, in words. */
+  const reasons = (id: string): string[] => {
+    const clues = group.links.flatMap((l) => (l.source === id ? [l.target] : l.target === id ? [l.source] : []))
+      .map((c) => nodeById.get(c)).filter((n): n is GraphNode => Boolean(n))
+      .map((n) => `Same ${iocLabel(n.kind).toLowerCase()}: ${short(clueText(n), 40)}`);
+    const like = group.similar.flatMap((l) => (l.source === id ? [[l.target, l] as const] : l.target === id ? [[l.source, l] as const] : []))
+      .map(([other, l]) => `Similar to ${numbers.get(other)} (${Math.round(l.score * 100)}%): ${l.shared.slice(0, 3).join(', ')}`);
+    return [...clues, ...like];
+  };
+  return (
+    <div className="stack">
+      <div className="row">
+        <button className="btn btn-ghost btn-sm" onClick={onClose}><ArrowLeft size={14} aria-hidden="true" /> All groups</button>
+        <h2>{groupTitle(group)}</h2>
+        <span className="muted">{groupHint(group)}</span>
+      </div>
+      <div className="split">
+        <div className="graph-wrap">
+          <Picture group={group} detail focus={focus} onFocus={setFocus} label={`Map of ${groupTitle(group)}. The same information is listed beside it.`} />
+        </div>
+        <Section title="Alerts in this group" hint="Numbers match the map. A link is a hint to check, not proof.">
+          <ol className="g-list">
+            {[...numbers.entries()].map(([id, n]) => (
+              <li key={id} className={focus === id ? 'on' : undefined} onMouseEnter={() => setFocus(id)} onMouseLeave={() => setFocus(null)}>
+                <span className="g-badge" style={{ background: itemColor(nodeById.get(id)?.score) }}>{n}</span>
+                <div>
+                  <a href={`#${alertPath(id.replace(/^item:/, ''))}`} onFocus={() => setFocus(id)} onBlur={() => setFocus(null)}>{short(titleOf(id), 80)}</a>
+                  {reasons(id).slice(0, 4).map((r) => <div key={r} className="muted g-why">{r}</div>)}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Section>
+      </div>
+    </div>
+  );
+}
 
 export default function Graph() {
   const signedIn = Boolean(useToken());
@@ -25,209 +133,100 @@ export default function Graph() {
   const alerts = useAsync(() => api.alerts({ limit: 2000 }).then((p) => p.rows));
   const mine = useAsync(() => (signedIn ? api.workspaceAlerts() : Promise.resolve([])), [signedIn]);
   const [scope, setScope] = useState<'mine' | 'all'>(signedIn ? 'mine' : 'all');
-  const [selected, setSelected] = useState<string | null>(null);
-  const [hover, setHover] = useState<string | null>(null);
-  const [view, setView] = useState<{ x: number; y: number; k: number }>({ x: 0, y: 0, k: 1 });
-  const drag = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
+  const [shared, setShared] = useState(true);
+  const [meaning, setMeaning] = useState(true);
+  const [shown, setShown] = useState(PAGE);
+  const [open, setOpen] = useState<string | null>(null);
 
   const mineIds = useMemo(() => new Set((mine.data ?? []).map((a) => a.item_id)), [mine.data]);
   const useMine = signedIn && scope === 'mine';
-  const { clusters, height } = useMemo(
-    () => (graph.data ? buildClusters(graph.data.graph.nodes, graph.data.graph.links, W, useMine ? (id) => mineIds.has(id) : undefined) : { clusters: [], height: 0 }),
-    [graph.data, useMine, mineIds],
+  const groups = useMemo(
+    () => (graph.data
+      ? buildGroups(graph.data.graph.nodes, graph.data.graph.links, graph.data.similar ?? [], { shared, meaning, keep: useMine ? (id) => mineIds.has(id) : undefined })
+      : []),
+    [graph.data, shared, meaning, useMine, mineIds],
   );
-  const H = Math.max(height, 420);
-  // Fit what is shown: a single small group should fill the frame, not sit in a corner.
-  const fit = useMemo(() => {
-    if (!clusters.length) return { x: 0, y: 0, k: 1 };
-    const right = Math.max(...clusters.map((c) => c.x + c.w)) + 18;
-    const bottom = Math.max(...clusters.map((c) => c.y + c.h)) + 18;
-    const k = Math.min(2.2, W / right, H / bottom);
-    return { k, x: (W - right * k) / 2, y: (H - bottom * k) / 2 };
-  }, [clusters, H]);
-  useEffect(() => setView(fit), [fit]);
-  const titles = useMemo(() => new Map((alerts.data ?? []).map((a) => [a.item_id, a])), [alerts.data]);
-  const nodeById = useMemo(() => new Map(clusters.flatMap((c) => c.nodes.map((n) => [n.id, { n, c }] as const))), [clusters]);
-  const neighbours = useMemo(() => {
-    const m = new Map<string, Set<string>>();
-    for (const c of clusters) for (const l of c.links) {
-      (m.get(l.source) ?? m.set(l.source, new Set()).get(l.source)!).add(l.target);
-      (m.get(l.target) ?? m.set(l.target, new Set()).get(l.target)!).add(l.source);
-    }
-    return m;
-  }, [clusters]);
+  const titles = useMemo(() => new Map((alerts.data ?? []).map((a) => [a.item_id, a.title])), [alerts.data]);
+  const fallback = useMemo(() => new Map((graph.data?.graph.nodes ?? []).map((n) => [n.id, n.label])), [graph.data]);
+  const titleOf = (id: string) => titles.get(id.replace(/^item:/, '')) || fallback.get(id) || id;
+  // A group is remembered by one of its members, so changing a filter cannot silently open a different group.
+  const current = open ? groups.find((g) => g.nodes.some((n) => n.id === open)) : undefined;
 
-  const focus = hover ?? selected;
-  const near = focus ? neighbours.get(focus) ?? new Set<string>() : new Set<string>();
-  const sel = selected ? nodeById.get(selected) : undefined;
-  const titleOf = (id: string) => titles.get(id.replace(/^item:/, ''))?.title;
-
-  const zoomTo = (c: Cluster) => {
-    const k = Math.min(2.4, Math.min(W / (c.w + 40), H / (c.h + 40)));
-    setView({ k, x: -(c.x - 20) * k + (W - (c.w + 40) * k) / 2, y: -(c.y - 20) * k + (H - (c.h + 40) * k) / 2 });
-  };
-  const zoomBy = (f: number) => setView((v) => {
-    const k = Math.min(4, Math.max(0.5, v.k * f));
-    return { k, x: W / 2 - ((W / 2 - v.x) * k) / v.k, y: H / 2 - ((H / 2 - v.y) * k) / v.k };
-  });
-  const onWheel = (e: RWheelEvent<SVGSVGElement>) => {
-    if (!e.ctrlKey && !e.metaKey) return; // a plain scroll keeps scrolling the page
-    e.preventDefault();
-    zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15);
-  };
-  const toSvg = (dx: number, dy: number) => {
-    const r = svgRef.current?.getBoundingClientRect();
-    return r ? { dx: (dx * W) / r.width, dy: (dy * H) / r.height } : { dx, dy };
-  };
-  const onDown = (e: RPointerEvent<SVGSVGElement>) => {
-    if ((e.target as Element).closest('.g-node')) return;
-    drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
-  };
-  const onMove = (e: RPointerEvent<SVGSVGElement>) => {
-    if (!drag.current) return;
-    const { dx, dy } = toSvg(e.clientX - drag.current.x, e.clientY - drag.current.y);
-    setView((v) => ({ ...v, x: drag.current!.vx + dx, y: drag.current!.vy + dy }));
-  };
+  const toggle = (on: boolean, set: (v: boolean) => void, text: string) => (
+    <button className="pill" aria-pressed={on} onClick={() => { set(!on); setShown(PAGE); }}>{text}</button>
+  );
 
   return (
     <>
       <PageHead
         title="Connections"
-        sub="Alerts that share a clue: the same wallet, email, address, file or poster. Shared clues are a common sign of one operator behind several names or posts."
+        sub="Alerts that belong together: they share a wallet, email, address, file or poster, or they talk about the same thing in different words."
         actions={signedIn ? (
           <div className="pills" role="group" aria-label="Which connections">
-            <button className="pill" aria-pressed={scope === 'mine'} onClick={() => { setScope('mine'); setSelected(null); }}>Around my alerts</button>
-            <button className="pill" aria-pressed={scope === 'all'} onClick={() => { setScope('all'); setSelected(null); }}>Everything</button>
+            <button className="pill" aria-pressed={scope === 'mine'} onClick={() => { setScope('mine'); setOpen(null); }}>Around my alerts</button>
+            <button className="pill" aria-pressed={scope === 'all'} onClick={() => { setScope('all'); setOpen(null); }}>Everything</button>
           </div>
         ) : undefined}
       />
       {graph.loading && !graph.data && <Loading what="the connections" slow={graph.slow} />}
       {graph.error && <ErrorBox message={graph.error} onRetry={graph.reload} />}
       {graph.data && (
-        <div className="split">
-          <div className="stack">
-            {clusters.length === 0 ? (
-              <Empty title={useMine ? 'None of your alerts share a clue with another' : 'No two alerts share a clue right now'}>
-                {useMine ? 'That usually means each match is a separate event. Switch to Everything to see all connected groups.' : 'Connected groups appear here when two alerts mention the same wallet, address, file or poster.'}
-              </Empty>
-            ) : (
-              <>
-                <div className="graph-wrap">
-                  <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Connection map. Tab moves between items; Enter selects one."
-                    onWheel={onWheel} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => { drag.current = null; }}
-                    style={{ cursor: drag.current ? 'grabbing' : 'grab' }}>
-                    <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-                      {clusters.map((c) => (
-                        <g key={c.id}>
-                          <rect className="g-cluster" x={c.x} y={c.y} width={c.w} height={c.h} rx="10" />
-                          <text className="g-cluster-label" x={c.x + 12} y={c.y + 18}>Group {c.id} · {c.items} alerts · top {c.maxScore}</text>
-                          {c.links.map((l, i) => {
-                            const a = nodeById.get(l.source)?.n, b = nodeById.get(l.target)?.n;
-                            if (!a || !b) return null;
-                            const on = focus !== null && (l.source === focus || l.target === focus);
-                            return <line key={i} className={`g-link${on ? ' on' : ''}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
-                          })}
-                          {c.nodes.map((n) => {
-                            const item = n.kind === 'item';
-                            const r = item ? 7 + (n.score ?? 0) / 16 : 5.5;
-                            const active = n.id === focus || near.has(n.id);
-                            const dim = focus !== null && !active;
-                            const label = item ? titleOf(n.id) ?? n.label : n.label.replace(/^[a-z0-9]+:/, '');
-                            const showLabel = active || (!item && c.shared.some((s) => s.id === n.id) && !focus);
-                            return (
-                              <g key={n.id} className="g-node" tabIndex={0} role="button" aria-label={`${iocLabel(n.kind)}: ${label}`} opacity={dim ? 0.22 : 1}
-                                onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(n.id)} onBlur={() => setHover(null)}
-                                onClick={() => setSelected(n.id === selected ? null : n.id)}
-                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(n.id === selected ? null : n.id); } }}>
-                                {item ? (
-                                  <circle cx={n.x} cy={n.y} r={r} fill={itemColor(n.score)} stroke="#1b1a17" strokeWidth={n.id === selected ? 3 : 1.4} />
-                                ) : (
-                                  <rect x={n.x - r} y={n.y - r} width={r * 2} height={r * 2} rx="2" transform={`rotate(45 ${n.x} ${n.y})`}
-                                    fill={CLUE_COLOR[n.kind] ?? '#756f63'} stroke="#1b1a17" strokeWidth={n.id === selected ? 3 : 1.2} />
-                                )}
-                                {showLabel && <text className="g-label" x={n.x + r + 5} y={n.y + 4}>{short(label, active ? 48 : 22)}</text>}
-                              </g>
-                            );
-                          })}
-                        </g>
-                      ))}
-                    </g>
-                  </svg>
-                  <div className="graph-tools">
-                    <button className="btn btn-ghost" aria-label="Zoom in" onClick={() => zoomBy(1.25)}><Plus size={15} aria-hidden="true" /></button>
-                    <button className="btn btn-ghost" aria-label="Zoom out" onClick={() => zoomBy(0.8)}><Minus size={15} aria-hidden="true" /></button>
-                    <button className="btn btn-ghost" aria-label="Show everything" onClick={() => setView(fit)}><Maximize2 size={15} aria-hidden="true" /></button>
-                  </div>
-                </div>
-                <div className="kinds" aria-label="Legend">
-                  {SEVERITY_ORDER.map((s) => <span key={s} style={{ ['--c' as string]: TONE_HEX[SEVERITY_META[s].tone] }}>Alert, {SEVERITY_META[s].label.toLowerCase()}</span>)}
-                  <span className="sq" style={{ ['--c' as string]: '#ffb020' }}>Wallet</span>
-                  <span className="sq" style={{ ['--c' as string]: '#2c4a6e' }}>Domain or email</span>
-                  <span className="sq" style={{ ['--c' as string]: '#1b1a17' }}>Poster</span>
-                  <span className="sq" style={{ ['--c' as string]: '#c5b99f' }}>File</span>
-                  <span className="muted">Drag to move. Ctrl + scroll or the buttons to zoom.</span>
-                </div>
-              </>
-            )}
-            <SourceCredit alerts={alerts.data ?? []} />
+        <div className="stack">
+          <div className="row g-filters">
+            <div className="pills" role="group" aria-label="Which kinds of link">
+              {toggle(shared, setShared, 'Shared clues')}
+              {toggle(meaning, setMeaning, 'Similar meaning')}
+            </div>
+            <span className="muted" aria-live="polite">{groups.length} group{groups.length === 1 ? '' : 's'}, most serious first</span>
           </div>
 
-          <div className="stack side-panel">
-            {sel ? (
-              <Section title={sel.n.kind === 'item' ? short(titleOf(sel.n.id) ?? sel.n.label, 70) : sel.n.label.replace(/^[a-z0-9]+:/, '')} hint={iocLabel(sel.n.kind)}
-                aside={<button className="btn btn-ghost btn-sm" onClick={() => setSelected(null)}>Close</button>}>
-                {sel.n.kind === 'item' ? (
-                  <div className="stack">
-                    <div className="row">
-                      {titles.get(sel.n.id.replace(/^item:/, '')) && <SeverityChip severity={titles.get(sel.n.id.replace(/^item:/, ''))!.severity} />}
-                      {sel.n.category && <Chip>{categoryLabel(sel.n.category)}</Chip>}
-                    </div>
-                    <p className="muted" style={{ fontSize: 13.5 }}>Shares {neighbours.get(sel.n.id)?.size ?? 0} clue{(neighbours.get(sel.n.id)?.size ?? 0) === 1 ? '' : 's'} with other alerts in group {sel.c.id}.</p>
-                    <a className="btn" href={`#${alertPath(sel.n.id.replace(/^item:/, ''))}`}>Open the report</a>
-                  </div>
-                ) : (
-                  <>
-                    <p style={{ fontSize: 14 }}>Appears in {neighbours.get(sel.n.id)?.size ?? 0} alerts:</p>
-                    <ul className="list-rows">
-                      {[...(neighbours.get(sel.n.id) ?? [])].map((id) => (
-                        <li key={id}><a href={`#${alertPath(id.replace(/^item:/, ''))}`} style={{ fontSize: 13.5 }}>{short(titleOf(id) ?? id, 60)}</a></li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </Section>
-            ) : (
-              <Section title={`${clusters.length} connected group${clusters.length === 1 ? '' : 's'}`} hint="Click a group to zoom in. Click a dot to see what it links.">
-                <ul className="list-rows">
-                  {clusters.slice(0, 12).map((c) => (
-                    <li key={c.id}>
-                      <button className="btn btn-ghost btn-sm" onClick={() => zoomTo(c)}>Group {c.id}</button>
-                      <span className="grow" style={{ fontSize: 13 }}>
-                        {c.items} alerts sharing {c.shared.slice(0, 2).map((s) => iocLabel(s.kind).toLowerCase()).join(' and ')}
-                      </span>
-                      <span className="mono muted">{c.maxScore}</span>
-                    </li>
-                  ))}
-                </ul>
-              </Section>
-            )}
-            <Section title="Possibly the same operator" hint="Different poster names that used the same wallet, email, address or file.">
-              {graph.data.linked_actors.length ? (
-                <ul className="list-rows">
-                  {graph.data.linked_actors.map((l, i) => (
-                    <li key={i} style={{ display: 'block' }}>
-                      <strong>{l.actors.map((a) => a.replace(/^actor:/, '')).join(' and ')}</strong>
-                      <div className="muted" style={{ fontSize: 13 }}>Both used the same {iocLabel(l.type).toLowerCase()}: <code className="mono">{l.shared.replace(/^[a-z0-9]+:/, '')}</code></div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted" style={{ fontSize: 13.5 }}>No two posters share a clue in the current data.</p>
+          {current ? (
+            <Detail group={current} titleOf={titleOf} onClose={() => setOpen(null)} />
+          ) : groups.length === 0 ? (
+            <Empty title={!shared && !meaning ? 'Both kinds of link are switched off' : useMine ? 'None of your alerts connect to another' : 'No two alerts connect right now'}>
+              {!shared && !meaning ? 'Switch one on above.' : useMine ? 'That usually means each match is a separate event. Switch to Everything to see all connected groups.' : 'Groups appear here when two alerts share a clue or talk about the same thing.'}
+            </Empty>
+          ) : (
+            <>
+              <div className="g-cards">
+                {groups.slice(0, shown).map((g) => (
+                  <button key={g.id} className="card g-card" onClick={() => setOpen(g.nodes.find((n) => n.kind === 'item')!.id)}>
+                    <Picture group={g} label="" />
+                    <span className="g-card-title">{groupTitle(g)}</span>
+                    <span className="muted g-card-hint">{groupHint(g)}</span>
+                    <span className="g-card-top mono" style={{ color: itemColor(g.maxScore) }}>top {g.maxScore}</span>
+                  </button>
+                ))}
+              </div>
+              {groups.length > shown && (
+                <div><button className="btn btn-ghost" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, groups.length - shown)} more</button></div>
               )}
-            </Section>
+            </>
+          )}
+
+          <div className="kinds" aria-label="Legend">
+            {SEVERITY_ORDER.map((s) => <span key={s} style={{ ['--c' as string]: TONE_HEX[SEVERITY_META[s].tone] }}>Alert, {SEVERITY_META[s].label.toLowerCase()}</span>)}
+            <span className="sq" style={{ ['--c' as string]: '#ffb020' }}>Wallet</span>
+            <span className="sq" style={{ ['--c' as string]: '#2c4a6e' }}>Domain or email</span>
+            <span className="sq" style={{ ['--c' as string]: '#1b1a17' }}>Poster</span>
+            <span className="muted">Solid line: shared clue. Dashed line: similar meaning.</span>
           </div>
+
+          <Section title="Possibly the same operator" hint="Different poster names that used the same wallet, email, address or file.">
+            {graph.data.linked_actors.length ? (
+              <ul className="list-rows">
+                {graph.data.linked_actors.map((l, i) => (
+                  <li key={i} style={{ display: 'block' }}>
+                    <strong>{l.actors.map((a) => a.replace(/^actor:/, '')).join(' and ')}</strong>
+                    <div className="muted" style={{ fontSize: 13 }}>Both used the same {iocLabel(l.type).toLowerCase()}: <code className="mono">{l.shared.replace(/^[a-z0-9]+:/, '')}</code></div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted" style={{ fontSize: 13.5 }}>No two posters share a clue in the current data.</p>
+            )}
+          </Section>
+          <SourceCredit alerts={alerts.data ?? []} />
         </div>
       )}
     </>

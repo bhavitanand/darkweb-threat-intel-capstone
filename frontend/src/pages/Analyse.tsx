@@ -5,12 +5,19 @@ import { api } from '../api';
 import type { Analysis } from '../types';
 import { IocList, SignalList, Verdict } from '../components/parts';
 import { ErrorBox, PageHead, Section } from '../components/ui';
+import LangBadge from '../components/LangBadge';
+import { languageName } from '../lib';
 
 /** The server refuses more than this (see AnalyseIn), so say so before sending rather than after. */
 const MAX_CHARS = 20000;
 
 // One click each. Two are threats, two are everyday news: the point is to see it flag the first and stay quiet on the rest.
 const EXAMPLES = [
+  {
+    label: 'Russian post',
+    title: '',
+    text: 'Продаю базу данных банка: 120 000 клиентов, почты и пароли, цена 0.5 BTC',
+  },
   {
     label: 'Access for sale',
     title: 'Access and exploit for sale',
@@ -103,6 +110,12 @@ export default function Analyse() {
         <div className="stack" style={{ marginTop: 22 }} aria-live="polite">
           {result.truncated && (
             <p className="muted" role="note">This text is long, so only its first 5,000 characters were classified. Indicators and watchlist matches were still searched in all of it.</p>
+          )}
+          {result.lang && result.lang !== 'en' && (
+            <Section title={`Written in ${languageName(result.lang)}`} hint={result.translation ? 'Security words only, from a built-in list. Not a full translation.' : 'DarkLens cannot translate this language yet, so the score may be too low.'}>
+              <p><LangBadge lang={result.lang} /></p>
+              {result.translation && <div className="fulltext">{result.translation}</div>}
+            </Section>
           )}
           <Verdict score={result.score} severity={result.severity} category={result.category} confidence={result.confidence} />
           {result.exposures.length > 0 && (

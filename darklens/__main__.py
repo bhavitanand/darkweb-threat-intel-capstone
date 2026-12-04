@@ -6,6 +6,7 @@
   eval                      score the classifier on held-out synthetic templates
   eval --csv FILE           score it on your own labelled data (columns: text,label)
   eval --feedback           score it on labels given by reviewers in the app
+  eval --multilingual       non-English examples, with and without translation (--csv FILE for your own)
   eval --live-claims        check it against real Ransomware.live claims (needs network)
   eval --real                 honest real-data test: train before 2026, measure on breaches and advisories never seen
   data build                  fetch the real breach write-ups and advisories used for training (needs the internet)
@@ -45,7 +46,10 @@ def main():
             print("python -m darklens data build   # fetch the real breach write-ups and advisories into data/real_labelled/")
     elif cmd == "eval":
         from .nlp.classifier import evaluate, get_classifier
-        if "--real" in sys.argv:
+        if "--multilingual" in sys.argv:
+            from .nlp import multilingual
+            multilingual.main(_opt("--csv"))
+        elif "--real" in sys.argv:
             from .nlp import realeval
             for k, v in realeval.holdout_report().items():
                 print(f"{k}: {v}")
