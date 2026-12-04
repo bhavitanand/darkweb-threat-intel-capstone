@@ -9,18 +9,28 @@
 
 DarkLens watches public sources where criminals boast, sell and extort (today: live ransomware victim claims, malicious indicators and links, and the vulnerabilities CISA says are being exploited), scores every item from 0 to 100, and tells you **why** in plain words. Add your own domains and emails and anything that mentions them jumps to the top. It can also message you when that happens.
 
-**Current version: 0.4.0** (25 Nov 2026). Every release is listed in the [changelog](CHANGELOG.md), with a git tag per version.
+**Current version: 0.5.0** (5 Dec 2026). Every release is listed in the [changelog](CHANGELOG.md), with a git tag per version.
 
 > Built as a Samsung Innovation Campus capstone (Batch A5). Defensive research only, see [SECURITY.md](SECURITY.md).
 
-![The DarkLens overview: live stats, severity bar and threat types](docs/img/overview.jpg)
+![My alerts: only what matches your sentences, each with why it is there](docs/img/my-alerts.jpg)
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/img/alert-report.jpg" alt="An alert report: score ring, plain-words verdict and every reason behind the score"><br><sub>An alert report. This one is a made-up demo alert: the score, the verdict in plain words, and each reason with its strength.</sub></td>
-    <td width="50%"><img src="docs/img/get-started.jpg" alt="The Get started page: the six-step routine"><br><sub>The built-in Get started page walks a new person through the routine.</sub></td>
+    <td width="50%"><img src="docs/img/connections.jpg" alt="Connections: one card per group of related alerts"><br><sub><b>Connections.</b> One card per group that shares a clue or means the same thing.</sub></td>
+    <td width="50%"><img src="docs/img/connections-group.jpg" alt="One group opened: a ring of numbered alerts beside a list saying why each is there"><br><sub>An opened group: numbered alerts, and why each one belongs.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/trends.jpg" alt="Trends: totals and early warnings such as claims against healthcare rising"><br><sub><b>Trends.</b> Early warnings when something jumps.</sub></td>
+    <td width="50%"><img src="docs/img/trends-charts.jpg" alt="Charts of threats over time, severity and kinds of threat"><br><sub>Threats over time, severity and the most common kinds.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/multilingual.jpg" alt="A Russian post with an RU badge, a score and a rough English gist"><br><sub><b>Other languages.</b> A Russian post, scored through the built-in glossary.</sub></td>
+    <td width="50%"><img src="docs/img/alert-report.jpg" alt="An alert report: score ring, plain-words verdict and every reason, with leaked passwords masked"><br><sub>An alert report: the verdict in plain words and each reason.</sub></td>
   </tr>
 </table>
+
+<sub>Every screenshot shows made-up demo data.</sub>
 
 ## Using the website
 
@@ -31,8 +41,9 @@ The landing page explains DarkLens in a few lines; sign up at the bottom with on
 3. **Open an alert**: read the score, every reason behind it, the clues found, and the attack techniques it matches.
 4. **Decide**: Critical means act now, High means review within a day, Medium means keep an eye on it, Low needs nothing.
 5. **Connectors**: get matches in Slack, Discord or Teams, or as an email digest, each with its own minimum level.
-6. **Connections**: groups of alerts that share a wallet, address, file or poster, around your alerts or across everything.
-7. **Live feed**: everything collected, unfiltered, with CSV and STIX 2.1 export. **"Is this right?"** on a report tells DarkLens when it got the type wrong.
+6. **Connections**: groups of alerts that share a wallet, address, file or poster, or mean the same thing, around your alerts or across everything.
+7. **Trends**: is something getting worse? Counts over time, early warnings and a short forecast.
+8. **Live feed**: everything collected, unfiltered, with CSV and STIX 2.1 export. **"Is this right?"** on a report tells DarkLens when it got the type wrong.
 
 Alerts marked **Demo** are made up so the tool is never empty. The full walkthrough, with the data flow, is in [docs/workflow.md](docs/workflow.md).
 
@@ -63,6 +74,9 @@ Collect real data with `python -m darklens ingest --live`, after getting a free 
 | **ATT&CK mapping** | Every alert lists the MITRE ATT&CK techniques its category points to. |
 | **Observed vs inferred** | Evidence packs separate what was observed, what was inferred, and what was not checked. Unknown is never reported as safe. |
 | **Privacy by design** | Passwords are masked before storage, password checks use k-anonymity, the crawler is allowlisted and read-only. |
+| **Similar meaning** | Alerts are compared with text embeddings and cosine similarity, so related ones are linked even with no shared wallet or address. Light enough for a free server, and [honest about what that costs](docs/analysis.md). |
+| **Trends and early warning** | Week-on-week jumps, new ransomware groups, and a forecast that is dropped in favour of a plain average when it tests worse. |
+| **Other languages** | Posts get a language badge; Russian, Spanish and Chinese are glossed into English before scoring. |
 | **Private workspaces** | Sign in with an emailed one-time link (no passwords). Keep a private watchlist, see only alerts about it, get a daily or weekly digest and a Slack, Discord or Teams alert, and use read-only API keys. See [docs/threat-model.md](docs/threat-model.md). |
 | **Integrations** | CSV, STIX 2.1 and MISP export, a read-only TAXII 2.1 server, Slack/Discord/Teams webhook and email notifications, indicator lookups through OTX, VirusTotal and GreyNoise (when their free keys are set). Sources whose terms forbid re-publishing (Ransomware.live) are credited with a link, shown without their raw text, and left out of exports. |
 
@@ -83,7 +97,9 @@ flowchart LR
   M --> S
   W[Watchlist + breach checks] --> S
   S --> DB[(SQLite or Postgres)]
-  DB --> G[Entity graph]
+  DB --> G[Entity graph + similar meaning]
+  DB --> TR[Trends and forecast]
+  TR --> API
   DB --> API[FastAPI]
   G --> API
   API --> UI[React website]
@@ -105,7 +121,7 @@ flowchart LR
 | Exploit sale, malware sale, card fraud, threat chatter on real text | **Not measured.** Public news contains no examples; it needs real underground-style text. |
 | Real forum and market posts | **Not measured yet.** This is the top item on the [roadmap](docs/roadmap.md). |
 
-Details, known weaknesses and how to contribute labels: [docs/accuracy.md](docs/accuracy.md). Reproduce with `python -m darklens eval` (also `--live-claims`, `--feedback`, `--csv FILE`).
+Details, known weaknesses and how to contribute labels: [docs/accuracy.md](docs/accuracy.md). Non-English posts are measured separately and only on machine-written examples ([details](docs/analysis.md#other-languages)). Reproduce with `python -m darklens eval` (also `--multilingual`, `--live-claims`, `--feedback`, `--csv FILE`).
 
 ## Documentation
 
@@ -113,6 +129,7 @@ Details, known weaknesses and how to contribute labels: [docs/accuracy.md](docs/
 | --- | --- |
 | [docs/workflow.md](docs/workflow.md) | The data flow and what you are meant to do in the website |
 | [docs/deployment.md](docs/deployment.md) | Vercel + Render + Neon, every environment variable, keeping the free API awake |
+| [docs/analysis.md](docs/analysis.md) | Similar-meaning links, trends, forecast and other languages, with their limits |
 | [docs/data-sources.md](docs/data-sources.md) | Sources and their terms, what is stored and what never is, retention |
 | [docs/alerts-and-notifications.md](docs/alerts-and-notifications.md) | Chat and email alerts, exports |
 | [docs/accuracy.md](docs/accuracy.md) | What has been measured, weaknesses, how to measure properly |
@@ -130,9 +147,11 @@ darklens/
   crawler/      allowlisted read-only Tor crawler (disabled by default)
   extract/      validated IOC extraction
   rules/        rules.yaml (27 original rules) and the engine
-  nlp/          synthetic corpus, hybrid classifier, evaluation (synthetic, real claims, feedback, CSV)
+  nlp/          language detection and glossary, synthetic corpus, hybrid classifier, evaluation (synthetic, real claims, feedback, CSV)
   breach/       Pwned Passwords k-anonymity, combolist masking, watchlist exposure
   graph/        entity graph and actor linking
+  semantic.py   similar-meaning links (text embeddings and cosine similarity)
+  trends.py     counts over time, early warnings, forecast
   store/        SQLite or Postgres behind one interface
   api/          FastAPI backend and rate limiter
   alert_rules.py  alerts written as sentences: parser, matcher, storage
@@ -165,7 +184,8 @@ CI runs both on every push, with a real Postgres service for the storage and API
 - The training corpus is **synthetic**. Accuracy on real forum text is unmeasured, and the model sometimes gives ordinary text a ransomware label at a low score (see [docs/accuracy.md](docs/accuracy.md)).
 - Rules are keyword patterns, so unusual wording can slip past them. Rule weights are hand-tuned and severity thresholds are not calibrated on real incidents.
 - Actor linking by shared wallets is a heuristic, not proof.
-- **Accounts are email-only.** Sign-in is a one-time link to an inbox, with no second factor. The public feed and the shared public watchlist are open to everyone (rate limited); private lists belong in a workspace.
+- **Accounts are email-only.** Sign-in is a one-time link to an inbox, with no second factor. The public feed is open to everyone (rate limited). The shared watchlist is read-only on a public server; private lists belong in a workspace.
+- Similar-meaning links, the forecast and the glossary translation are lightweight on purpose and weaker than large models ([details](docs/analysis.md)).
 - A claim on Ransomware.live is an accusation by criminals, not a confirmed breach.
 - Without `DATABASE_URL`, data lives in a local SQLite file that resets when a free host restarts.
 - Per-email breach search needs a paid HIBP key and is not enabled by default.
