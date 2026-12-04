@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGroups, radialLayout } from './graph';
+import { MAX_DRAWN, buildGroups, radialLayout, trimGroup } from './graph';
 import { describeSpec, isEmptySpec } from './rules';
 import { hostOf } from './lib';
 import type { GraphLink, GraphNode, RuleSpec } from './types';
@@ -40,6 +40,34 @@ describe('buildGroups', () => {
     expect(buildGroups(nodes, links, similar, { shared: false }).map((g) => g.themes)).toEqual([['phishing']]);
     expect(buildGroups(nodes, links, similar, { shared: false, meaning: false })).toEqual([]);
     expect(buildGroups([], [])).toEqual([]);
+  });
+});
+
+describe('keeping the map readable', () => {
+  const alike = (a: string, b: string, score = 0.9) => ({ source: `item:${a}`, target: `item:${b}`, score, shared: ['ransomware'] });
+
+  it('never lets similarity weld two clue groups together', () => {
+    const nodes = [item('a'), item('b'), item('c'), item('d'), item('e'), clue('btc:1'), clue('btc:2')];
+    const links = [link('a', 'btc:1'), link('b', 'btc:1'), link('c', 'btc:2'), link('d', 'btc:2')];
+    const groups = buildGroups(nodes, links, [alike('a', 'c'), alike('e', 'a', 0.8), alike('e', 'c', 0.7)]);
+    expect(groups.map((g) => g.items).sort()).toEqual([2, 3]);
+    expect(groups.flatMap((g) => g.similar)).toHaveLength(1);
+  });
+
+  it('caps a chain of look-alikes', () => {
+    const nodes = Array.from({ length: 40 }, (_, i) => item(String(i)));
+    const chain = Array.from({ length: 39 }, (_, i) => alike(String(i), String(i + 1)));
+    for (const g of buildGroups(nodes, [], chain)) expect(g.items).toBeLessThanOrEqual(12);
+  });
+
+  it('draws only the most serious alerts of a very large group', () => {
+    const nodes = Array.from({ length: 80 }, (_, i) => item(String(i), i)).concat(clue('actor:x', 'actor'));
+    const [group] = buildGroups(nodes, Array.from({ length: 80 }, (_, i) => link(String(i), 'actor:x')));
+    const drawn = trimGroup(group);
+    expect(group.items).toBe(80);
+    expect(drawn.nodes.filter((n) => n.kind === 'item')).toHaveLength(MAX_DRAWN);
+    expect(Math.min(...drawn.nodes.filter((n) => n.kind === 'item').map((n) => n.score!))).toBe(80 - MAX_DRAWN);
+    expect(radialLayout(drawn).at.size).toBe(MAX_DRAWN + 1);
   });
 });
 

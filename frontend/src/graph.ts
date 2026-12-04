@@ -24,6 +24,11 @@ export interface GroupOptions {
 
 const isItem = (id: string) => id.startsWith('item:');
 
+/** Similarity alone may gather this many alerts; the server caps its own chains the same way. */
+const MEANING_GROUP = 12;
+/** The most alerts one map draws. More than this stops being readable; the list beside it still has them all. */
+export const MAX_DRAWN = 24;
+
 /** Turn the raw graph into what is worth looking at: groups of two or more alerts that share a clue or talk about the
  *  same thing.
  *
@@ -53,9 +58,24 @@ export function buildGroups(nodes: GraphNode[], links: GraphLink[], similar: Sim
     while (parent.get(c) !== r) { const n = parent.get(c)!; parent.set(c, r); c = n; }
     return r;
   };
-  for (const l of [...clueLinks, ...meaningLinks]) {
+  for (const l of clueLinks) {
     const a = find(l.source), b = find(l.target);
     if (a !== b) parent.set(a, b);
+  }
+  // Similarity must never weld two clue groups into one blob: it joins loose alerts to each other (a few at a time) or
+  // to one clue group, and links inside a group. Strongest first.
+  const hasClue = new Set([...parent.keys()].map(find));
+  const size = new Map<string, number>();
+  for (const id of parent.keys()) size.set(find(id), (size.get(find(id)) ?? 0) + 1);
+  for (const l of [...meaningLinks].sort((x, y) => y.score - x.score)) {
+    const a = find(l.source), b = find(l.target);
+    if (a === b) continue;
+    if (hasClue.has(a) && hasClue.has(b)) continue;
+    const total = (size.get(a) ?? 1) + (size.get(b) ?? 1);
+    if (!hasClue.has(a) && !hasClue.has(b) && total > MEANING_GROUP) continue;
+    const [from, into] = hasClue.has(a) ? [b, a] : [a, b];
+    parent.set(from, into);
+    size.set(into, total);
   }
   const members = new Map<string, string[]>();
   for (const id of [...parent.keys()]) (members.get(find(id)) ?? members.set(find(id), []).get(find(id))!).push(id);
@@ -83,6 +103,22 @@ export function buildGroups(nodes: GraphNode[], links: GraphLink[], similar: Sim
       maxScore: top(ns),
     };
   });
+}
+
+/** The part of a group a map draws: its most serious alerts and the clues that still link two things among them. */
+export function trimGroup(group: Group, max = MAX_DRAWN): Group {
+  if (group.items <= max) return group;
+  const items = new Set(group.nodes.filter((n) => n.kind === 'item')
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.id.localeCompare(b.id)).slice(0, max).map((n) => n.id));
+  const links = group.links.filter((l) => items.has(l.source) || items.has(l.target));
+  const clues = new Set(links.flatMap((l) => [l.source, l.target]).filter((id) => !isItem(id)));
+  return {
+    ...group,
+    nodes: group.nodes.filter((n) => items.has(n.id) || clues.has(n.id)),
+    links,
+    similar: group.similar.filter((l) => items.has(l.source) && items.has(l.target)),
+    shared: group.shared.filter((n) => clues.has(n.id)),
+  };
 }
 
 export interface Point {

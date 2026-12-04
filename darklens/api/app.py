@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from pydantic import BaseModel, Field
 
 from .. import __version__, enrich, export, ingest, notify, observability, pipeline, semantic, trends
+from ..breach.hibp import mask_combolist
 from ..evidence import build_pack
 from ..graph import entities
 from ..mitre import techniques
@@ -138,6 +139,8 @@ class FeedbackIn(BaseModel):
 def _alert_row(r) -> dict:
     d = dict(r)
     d["signals"] = json.loads(d["signals"])
+    for s in d["signals"]:  # alerts stored before evidence was masked may still quote a leaked password
+        s["evidence"] = mask_combolist(s.get("evidence", ""))
     d["probs"] = json.loads(d["probs"])
     meta = json.loads(d.pop("meta", None) or "{}")
     d["demo"] = bool(meta.get("demo"))
