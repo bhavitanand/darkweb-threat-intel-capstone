@@ -82,7 +82,7 @@ Measured with `python -m darklens eval --multilingual` on 42 short posts (33 thr
 
 Language was guessed correctly for 40 of 42.
 
-**Do not quote these as real-world accuracy.** The posts were written by an AI assistant, the same author as the
+**Do not quote these as real-world accuracy.** The posts are machine-written, by the same author as the
 glossary, and no native speaker checked them. Separate probing with ordinary news sentences found two false alarms: a
 Russian one (fixed) and a Chinese password-advice sentence that still raises a Low alert. A glossary is not
 translation: word order, negation and slang are lost, and a saved alert rule finds a translated post by its type more

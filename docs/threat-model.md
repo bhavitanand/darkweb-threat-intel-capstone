@@ -46,7 +46,7 @@ What we protect, who might attack it, and what stops them. Written for v0.3, upd
 
 ## Penetration test, 5 December 2026
 
-Run by an AI assistant against a **local copy only**; the deployed site was not touched. It covered sign-in and access
+Automated testing during development, against a **local copy only**; the deployed site was not touched. It covered sign-in and access
 control between two users, API keys, webhook and connector address tricks (SSRF), hostile input on the public and workspace endpoints,
 regular-expression timing, oversized bodies, headers, vote stuffing, committed secrets and dependency advisories
 (`pip-audit` and `npm audit`: none in what ships). It is not an independent audit.
