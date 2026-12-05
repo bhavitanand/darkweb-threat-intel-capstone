@@ -11,6 +11,7 @@ Honest status of what exists, what comes next, and what depends on people rather
 | 0.2.1 | 2026-11-17 | Real-data training and testing, wider net, hardening |
 | 0.3.0 | 2026-11-23 | Accounts, workspaces, standards, more sources, observability |
 | 0.4.0 | 2026-11-25 | Redesign, sign-in first, alerts written as sentences, My alerts, Connectors, readable Connections |
+| 0.5.0 | 2026-12-05 | Similar-meaning links, clearer Connections, Trends and forecast, other languages, security fixes |
 | 1.0.0 | not scheduled | See "What 1.0 means" below |
 
 Full detail for each is in the [changelog](../CHANGELOG.md).
@@ -19,7 +20,7 @@ Full detail for each is in the [changelog](../CHANGELOG.md).
 
 | Area | What |
 | --- | --- |
-| Product | React website (overview, alerts, report, connections, watchlist, check-a-post, get-started guide, how-it-works), mobile friendly, accessible |
+| Product | React website (landing, my alerts, set alerts, live feed, report, connections, trends, connectors, check-a-post), mobile friendly, accessible |
 | Detection | 27 original rules, hybrid classifier with a "Not sure" cut, noisy-OR scoring with reasons, entity graph and campaigns, ATT&CK mapping, evidence packs, CISA exploited-flaw and URLhaus feeds, a watchlist for domains, emails and software |
 | Measurement | A labelling toolkit with multi-labeller agreement (four AI labellers, kappa 0.85 on 300 real items), whole-product scoring, and a first untouched test (see [accuracy](accuracy.md)). All labels are machine-made; no human has validated them |
 | Real data | Live Ransomware.live collection on a schedule with per-source status, retention, demo data clearly badged |
@@ -28,7 +29,19 @@ Full detail for each is in the [changelog](../CHANGELOG.md).
 | Accounts (v0.3) | Sign-in by emailed one-time link, private workspaces with their own watchlist and alert feed, email digest, per-workspace webhook, API keys, account deletion |
 | Integrations | CSV, STIX 2.1 and MISP export, a read-only TAXII 2.1 server, chat (webhook) and email notifications, GitHub advisories as a source, indicator lookups through OTX, VirusTotal and GreyNoise when their keys are set |
 | Safety | Rate limiting, input limits, token-protected ingest, CSV formula protection, CORS allowlist |
-| Engineering | 877 backend tests (5 of them only run against a real Postgres, which CI provides) and 97 frontend tests, CI on every push, CodeQL, Dependabot, optional Sentry, a written [threat model](threat-model.md), documented deployment |
+| Engineering | 997 backend tests (5 of them only run against a real Postgres, which CI provides) and 111 frontend tests, CI on every push, CodeQL, Dependabot, optional Sentry, a written [threat model](threat-model.md), documented deployment |
+
+| Analysis (v0.5) | Similar-meaning links, trends with early warnings and a tested forecast, language badges and glossary translation ([details](analysis.md)) |
+
+## Next for the 0.5 features
+
+| What | Why |
+| --- | --- |
+| Real, human-labelled non-English posts in `data/multilingual/` | Today's figures come from machine-written examples |
+| Have a person judge a sample of similar-meaning links | The 0.55 threshold was chosen by eye |
+| Check the forecast against what actually arrived after a few weeks of live data | It has only been tested on made-up history |
+| Run `tests_real/` and the Postgres tests against 0.5.0 | The private labelled data and a Postgres server were not available when it was built |
+| Content-Security-Policy for the website; Vite and Vitest major upgrades | Left from the penetration test |
 
 ## Needs a person (cannot be done by code alone)
 

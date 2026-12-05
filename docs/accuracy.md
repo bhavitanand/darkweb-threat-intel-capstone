@@ -118,6 +118,10 @@ How it got there, in order, each step measured on breaches added before 2026 (tu
 - **The synthetic score is no longer an independent test.** The rules alone now score 1.0 on the synthetic held-out templates, because they were extended after those templates had been read. It stays as a regression check only. The text model on its own scores 0.30 on made-up forum templates: it is now shaped by real text, so on forum-style sale posts it relies on the rules. That is why sale and planning wording is covered by rules, and why those classes still need real examples.
 - **Still unmeasured on real text:** exploit sales, malware sales, card fraud, threat chatter and phishing kits (public data has no such text), and ransomware claims (needs the Ransomware.live key). Breach severity is conservative: 82% of the unseen breaches reach Medium or higher, the rest are Low.
 
+## Non-English posts (5 December 2026)
+
+Measured only on 42 machine-written examples: with the glossary, 27 of 33 threats raised an alert against 4 without. See [analysis](analysis.md#other-languages) for the table and why it is optimistic. Real non-English posts: **not measured**.
+
 ## 6. How to measure properly (and how you can help)
 
 ### Reviewer feedback in the website

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 
+from ..breach.hibp import mask_combolist
 from ..models import Signal
 
 RULES_PATH = Path(__file__).with_name("rules.yaml")
@@ -46,11 +47,14 @@ def rules() -> list[Rule]:
 def run_rules(text: str) -> list[tuple[Rule, Signal]]:
     """Return (rule, signal) for every rule that fires on `text`."""
     hits = []
+    # Evidence is stored and shown to people, so it is quoted from a copy with leaked passwords masked. Masking keeps
+    # every character position, so the same span is the same match.
+    safe = mask_combolist(text)
     for rule in rules():
         for pat in rule.patterns:
             m = pat.search(text)
             if m:
-                ev = re.sub(r"\s+", " ", m.group(0))[:90]
+                ev = re.sub(r"\s+", " ", safe[m.start():m.end()])[:90]
                 hits.append((rule, Signal(f"{rule.id} {rule.name}", rule.weight, rule.why, ev)))
                 break
     return hits

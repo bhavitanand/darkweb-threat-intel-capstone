@@ -1,0 +1,43 @@
+text,label,lang
+"Продаю базу данных банка: 120 000 клиентов, почты и пароли, цена 0.5 BTC",credential_dump,ru
+"Свежие логи стилера, куки и сохраненные пароли сотрудников, 80$ в день",credential_dump,ru
+"Слив базы интернет-магазина: телефоны, email и хеши паролей пользователей",credential_dump,ru
+"Мы зашифровали вашу сеть и скачали 500 ГБ данных. Платите выкуп, иначе опубликуем",ransomware_leak,ru
+"Новая жертва: логистическая компания. Данные будут опубликованы через 5 дней",ransomware_leak,ru
+"Продам доступ к корпоративной сети через VPN, права администратора домена, оплата в биткоинах",exploit_sale,ru
+"Продаю эксплойт нулевого дня для веб-сервера, удаленное выполнение кода, гарант",exploit_sale,ru
+"Фишинговый кит под Office365 с панелью администратора и обходом 2FA",phishing_kit,ru
+"Продается стиллер, не детектится антивирусами, подписка на месяц",malware_sale,ru
+"Свежие карты с CVV, продажа оптом, чекер в подарок",carding_fraud,ru
+"На следующей неделе мы атакуем правительственные сайты, присоединяйтесь к DDoS",threat_chatter,ru
+"Сегодня в Москве солнечно, ожидается до двадцати градусов тепла",benign,ru
+"Компания выпустила обновление приложения с новым дизайном и темной темой",benign,ru
+"Университет открывает набор студентов на курс по программированию",benign,ru
+"Vendo base de datos de un banco con correos y contraseñas de 50 000 clientes, precio 0.3 BTC",credential_dump,es
+"Filtración de la base de datos de una tienda: usuarios, correos y contraseñas en venta",credential_dump,es
+"Vendo logs de stealer frescos con cookies y contraseñas guardadas de empresas",credential_dump,es
+"Hemos cifrado su red y robado 300 GB de datos. Paguen el rescate o publicaremos todo",ransomware_leak,es
+"Nueva víctima: hospital privado. Los datos serán publicados en 3 días",ransomware_leak,es
+"Vendo acceso VPN a la red corporativa de una empresa de telecomunicaciones, administrador de dominio",exploit_sale,es
+"Se vende exploit de día cero para servidor web, ejecución remota de código, acepto depósito en garantía",exploit_sale,es
+"Kit de phishing para Office365 con panel de administración y anti-bot",phishing_kit,es
+"Se vende troyano de acceso remoto indetectable por antivirus, licencia de por vida",malware_sale,es
+"Tarjetas de crédito frescas con CVV a la venta, envío inmediato",carding_fraud,es
+"La próxima semana vamos a atacar los sitios del gobierno, únanse al ataque DDoS",threat_chatter,es
+"El equipo local ganó el partido de fútbol este domingo por dos goles",benign,es
+"La empresa publicó una actualización para corregir errores en su aplicación móvil",benign,es
+"Receta de la abuela para preparar una sopa de verduras en casa",benign,es
+"出售银行客户数据库，包含邮箱和密码，共50万条，价格0.5 BTC",credential_dump,zh
+"最新窃密日志，含cookies和保存的密码，企业员工账号，按天出售",credential_dump,zh
+"某电商网站用户数据库泄露，手机号和密码哈希出售",credential_dump,zh
+"我们已加密你们的网络并窃取了200GB数据，支付赎金否则公开发布",ransomware_leak,zh
+"新受害者：物流公司。数据将在5天后公开",ransomware_leak,zh
+"出售企业内网VPN访问权限，域管理员权限，支持担保交易",exploit_sale,zh
+"出售零日漏洞利用代码，远程代码执行，价格面议",exploit_sale,zh
+"Office365钓鱼套件，带后台管理面板，可绕过双重验证",phishing_kit,zh
+"出售远控木马，免杀，终身授权",malware_sale,zh
+"大量信用卡数据出售，带CVV，批发价",carding_fraud,zh
+"下周我们将攻击政府网站，欢迎加入DDoS行动",threat_chatter,zh
+"今天天气很好，适合全家去公园散步",benign,zh
+"公司发布手机应用更新，修复了一些已知问题",benign,zh
+"大学图书馆本周末延长开放时间",benign,zh

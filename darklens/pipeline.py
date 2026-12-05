@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from .breach.hibp import credential_exposure, mask_combolist
 from .collectors import forums, ransomware_live, threatfox
 from .extract.iocs import extract_iocs
+from .nlp import language
 from .models import Item, Signal, now_iso
 from .nlp.classifier import get_classifier
 from .rules.engine import run_rules
@@ -46,6 +47,8 @@ class Analysis:
     iocs: dict
     exposures: list
     truncated: bool = False  # the text was longer than MAX_SCORED_CHARS, so only the start was classified
+    lang: str = "en"         # detected language of the post
+    translation: str = ""    # the English gist that was classified, when the post was translated
 
 
 # Words that turn "a product is mentioned" into "a product you run is being attacked" (active), or merely "has a
@@ -86,7 +89,8 @@ def _watchlist_signals(low: str, iocs: dict, watch_domains: list[str], watch_ema
 
 
 def analyse(item: Item, watch_domains: list[str] | None = None, watch_emails: list[str] | None = None,
-            clf=None, watch_products: list[str] | None = None) -> Analysis:
+            clf=None, watch_products: list[str] | None = None, translate: bool = True) -> Analysis:
+    """Score one item. `translate=False` scores non-English text as it is, to measure what translation adds."""
     clf = clf or get_classifier()
     watch_domains = watch_domains or []
     watch_products = watch_products or []
@@ -126,8 +130,13 @@ def analyse(item: Item, watch_domains: list[str] | None = None, watch_emails: li
                                   watch_products, exploited=True)
         score, sev = combine(sig)
         return Analysis("known_exploited", 0.95, {}, sig, score, sev, iocs, [])
-    category, conf, probs = clf.classify(text)
-    signals: list[Signal] = [s for _, s in run_rules(text)]
+    # The classifier and rules read English. For a language the glossary covers, they read the English gist instead.
+    # Indicators, passwords and watchlist entries are still searched in the original words.
+    lang = language.detect(text)
+    gist = language.translate(text, lang) if translate and lang in language.TRANSLATABLE else ""
+    scored = gist or text
+    category, conf, probs = clf.classify(scored)
+    signals: list[Signal] = [s for _, s in run_rules(scored)]
     rule_hits = len(signals)
 
     if item.kind == "breach_report":
@@ -144,7 +153,7 @@ def analyse(item: Item, watch_domains: list[str] | None = None, watch_emails: li
 
     # Watchlist: the highest-value signal, because it turns generic intel into "this is about us".
     exposures = credential_exposure(item.text, watch_domains)
-    watch = _watchlist_signals(full_text.lower(), iocs, watch_domains, watch_emails, watch_products)
+    watch = _watchlist_signals(f"{full_text} {gist}".lower(), iocs, watch_domains, watch_emails, watch_products)
 
     # Admit uncertainty. When the text model is the ONLY evidence and it is not confident, say "not sure" instead of
     # attaching a threat label to what is most likely ordinary text (on everyday sentences it guessed a threat type
@@ -152,7 +161,7 @@ def analyse(item: Item, watch_domains: list[str] | None = None, watch_emails: li
     weak_guess = (item.kind not in ("leak_claim", "breach_report") and category not in ("benign", "uncertain") and conf < UNCERTAIN_BELOW
                   and rule_hits == 0)
     if weak_guess and not watch and not exposures:
-        return Analysis("uncertain", conf, probs, [], 0, "low", iocs, exposures, truncated)
+        return Analysis("uncertain", conf, probs, [], 0, "low", iocs, exposures, truncated, lang, gist)
     if weak_guess:
         # It mentions something of yours, so it still raises an alert, but we do not know what kind of post it is.
         # Do not pin a threat label on it, and do not let the weak guess add to the score.
@@ -168,10 +177,10 @@ def analyse(item: Item, watch_domains: list[str] | None = None, watch_emails: li
     if category not in ("benign", "uncertain") and any(t in iocs for t in ("btc", "eth", "xmr", "trx")):
         signals.append(Signal("Payment address present", 30, "A crypto address is attached, so this is a monetised offer.", ""))
     if category == "benign" and not signals:
-        return Analysis(category, conf, probs, [], 0, "low", iocs, exposures, truncated)
+        return Analysis(category, conf, probs, [], 0, "low", iocs, exposures, truncated, lang, gist)
 
     score, sev = combine(signals)
-    return Analysis(category, conf, probs, signals, score, sev, iocs, exposures, truncated)
+    return Analysis(category, conf, probs, signals, score, sev, iocs, exposures, truncated, lang, gist)
 
 
 def collect(offline: bool = True) -> list[Item]:
@@ -196,7 +205,9 @@ def run(offline: bool = True, con=None, items: list[Item] | None = None) -> dict
     n_alerts = 0
     for it in items:
         a = analyse(it, wdom, wmail, clf, wprod)
-        it.text = mask_combolist(it.text)  # never persist plaintext passwords
+        it.title, it.text = mask_combolist(it.title), mask_combolist(it.text)  # never persist plaintext passwords
+        if a.lang != "en":
+            it.meta["lang"] = a.lang
         db.upsert_item(con, it)
         db.add_iocs(con, it.id, a.iocs)
         if a.score > 0:

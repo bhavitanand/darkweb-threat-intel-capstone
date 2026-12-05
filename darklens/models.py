@@ -5,6 +5,15 @@ from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
 
 
+def safe_url(url) -> str:
+    """`url` when it is an ordinary web link, otherwise "". Links come from outside feeds and are shown as clickable
+    links, so a `javascript:` or `data:` address must never get that far."""
+    if not isinstance(url, str):
+        return ""
+    url = url.strip()
+    return url if url[:8].lower().startswith(("http://", "https://")) and url.split("//", 1)[1] else ""
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -23,6 +32,9 @@ class Item:
     org: str = ""               # claimed victim organisation, if any
     country: str = ""
     meta: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        self.url = safe_url(self.url)
 
     @property
     def id(self) -> str:
