@@ -4,11 +4,41 @@ All notable changes, newest first. Dates are when the change was made. The proje
 
 | Version | Date | In one line |
 | --- | --- | --- |
+| [0.5.0](#050---2026-12-05) | 2026-12-05 | Similar-meaning links and a clearer Connections page, Trends with early warnings and forecast, other languages, security fixes |
 | [0.4.0](#040---2026-11-25) | 2026-11-25 | Redesign ("Field notes"), sign-in first, alerts written as sentences, My alerts feed, Connectors, readable Connections map |
 | [0.3.0](#030---2026-11-23) | 2026-11-23 | Accounts and private workspaces, email digest, webhook and API keys, MISP and TAXII, GitHub advisories, indicator lookups, CodeQL, threat model |
 | [0.2.1](#021---2026-11-17) | 2026-11-17 | Trained and tested on real data, keyless sources, edge-case hardening |
 | [0.2.0](#020---2026-11-16) | 2026-11-16 | React website, live data, Postgres, feedback, exports, notifications, CI |
 | [0.1.0](#010---2026-11-15) | 2026-11-15 | Core engine: rules, classifier, scoring, indicators, graph, API, evidence packs |
+
+## [0.5.0] - 2026-12-05
+
+### Added
+- **Similar-meaning links** between alerts using text embeddings (TF-IDF with latent semantic analysis plus security
+  concepts) and cosine similarity. `GET /api/graph` now returns `similar`.
+- **Trends** page and `GET /api/analytics`: threats over time, severity, kinds, sources, countries, top IP addresses and
+  websites, early warnings, and a 14-day forecast tested against a plain average. Uses pandas, scikit-learn and Recharts.
+- **Other languages**: detection with a badge, a Russian, Spanish and Chinese glossary used before scoring, and
+  `python -m darklens eval --multilingual`.
+
+### Changed
+- **Connections** is a grid of group cards that open into a numbered ring map, replacing the single zoomable canvas.
+- New dependencies: `pandas` (server) and `recharts` (website).
+- The shared public watchlist is **read-only on a public server** (when `RENDER` or `TRUST_PROXY=1` is set), unless
+  `PUBLIC_WATCHLIST=1`.
+- Feedback counts one vote per address, no longer per address and browser.
+
+### Fixed
+- A fresh install failed on every request with `opentelemetry-api` 1.46.0, which FastAPI pulls in. It is held below 1.46.
+
+### Security
+Found by a local penetration test (see [threat model](docs/threat-model.md#penetration-test-5-december-2026)):
+- Leaked passwords were quoted in rule evidence, stored, and served by the API, exports and evidence packs.
+- Anyone could add entries to the shared watchlist and change every visitor's scores.
+- Three kinds of input caused a server error; request bodies had no size limit.
+- Links from feeds were not checked, so a `javascript:` address could have become a clickable link.
+- The rate limit could be dodged behind a proxy by changing `X-Forwarded-For`.
+- The API sent no protective headers. Vulnerable build tools were updated where no breaking change was needed.
 
 ## [0.4.0] - 2026-11-25
 

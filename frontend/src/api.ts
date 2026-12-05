@@ -1,6 +1,6 @@
 import { getToken } from './auth';
 import type {
-  Alert, AlertDetail, Analysis, ApiKeyRecord, ConnectorKind, EvalResult, FeedbackCounts, GraphData, IngestStatus, MeResponse,
+  Alert, AlertDetail, Analysis, Analytics, ApiKeyRecord, ConnectorKind, EvalResult, FeedbackCounts, GraphData, IngestStatus, MeResponse,
   ParsedRule, RuleSpec, RuleVocabulary, Severity, Stats, WatchEntry, WorkspaceAlert, WorkspaceView,
 } from './types';
 
@@ -122,6 +122,7 @@ export const api = {
   },
   alert: (id: string) => request<AlertDetail>(`/api/alerts/${encodeURIComponent(id)}`),
   graph: () => request<GraphData>('/api/graph'),
+  analytics: (days = 30) => request<Analytics>(`/api/analytics?days=${days}`),
   watchlist: () => request<WatchEntry[]>('/api/watchlist'),
   addWatch: (kind: WatchEntry['kind'], value: string) => post<WatchEntry[]>('/api/watchlist', { kind, value }),
   analyse: (text: string, title: string) => post<Analysis>('/api/analyse', { text, title }),

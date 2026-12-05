@@ -7,6 +7,7 @@ export type Route =
   | { name: 'alerts' }
   | { name: 'alert'; id: string }
   | { name: 'graph' }
+  | { name: 'trends' }
   | { name: 'connectors' }
   | { name: 'analyse' }
   | { name: 'signin'; token: string }
@@ -37,6 +38,9 @@ export function parseRoute(hash: string): Route {
       return { name: 'rules' };
     case 'graph':
       return { name: 'graph' };
+    case 'trends':
+    case 'analytics':
+      return { name: 'trends' };
     case 'connectors':
       return { name: 'connectors' };
     case 'analyse':
