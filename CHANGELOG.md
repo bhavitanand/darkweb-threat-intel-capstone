@@ -11,6 +11,16 @@ All notable changes, newest first. Dates are when the change was made. The proje
 | [0.2.0](#020---2026-11-16) | 2026-11-16 | React website, live data, Postgres, feedback, exports, notifications, CI |
 | [0.1.0](#010---2026-11-15) | 2026-11-15 | Core engine: rules, classifier, scoring, indicators, graph, API, evidence packs |
 
+## [Unreleased]
+
+### Security
+- The website now sends a Content-Security-Policy, and its one inline script moved to a file.
+- Vite and Vitest upgraded (to 8 and 5), clearing the `npm audit` findings. Building the website needs Node 22.12 or later.
+
+### Changed
+- Python versions are locked in `constraints.txt`, used by the Docker image and CI.
+- CI builds the Docker image, starts it and checks its health.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

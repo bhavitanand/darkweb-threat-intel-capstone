@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt constraints.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -c constraints.txt
 COPY . .
 # Do not run the web server as root: a flaw in it would otherwise own the whole container.
 RUN useradd --system --create-home --uid 10001 darklens && chown -R darklens:darklens /app

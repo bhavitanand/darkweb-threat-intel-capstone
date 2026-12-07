@@ -44,8 +44,10 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: requirements*.txt
-      - run: pip install -r requirements-dev.txt
+          cache-dependency-path: |
+            requirements*.txt
+            constraints.txt
+      - run: pip install -r requirements-dev.txt -c constraints.txt
       - run: python -m pytest -q
 
   frontend:
@@ -58,10 +60,26 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  docker:
+    name: Docker image (build and start)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t darklens .
+      - name: Start it and ask for its health
+        run: |
+          docker run -d --name darklens -p 8000:8000 darklens
+          for attempt in $(seq 1 45); do
+            curl -fsS http://127.0.0.1:8000/api/health && exit 0
+            sleep 2
+          done
+          docker logs darklens
+          exit 1
