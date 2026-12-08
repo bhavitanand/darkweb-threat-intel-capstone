@@ -70,3 +70,11 @@ def test_trends_query_runs_on_postgres(client):
     assert got.status_code == 200
     report = got.json()
     assert report["data"] == "demo" and report["totals"]["threats"] > 0 and report["top_domains"]
+
+
+def test_stats_counts_match_the_alerts(client):
+    rows = client.get("/api/alerts").json()
+    got = client.get("/api/stats").json()
+    assert got["alerts"] == len(rows) == got["demo_alerts"] and got["real_alerts"] == 0
+    assert sum(got["by_severity"].values()) == sum(got["by_category"].values()) == len(rows)
+    assert got["ioc_types"]["domain"] > 0

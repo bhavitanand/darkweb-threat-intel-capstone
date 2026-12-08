@@ -17,6 +17,7 @@ import pandas as pd
 from sklearn.linear_model import PoissonRegressor
 
 from . import semantic
+from .extract.iocs import is_file_name
 
 SEVERITIES = ("critical", "high", "medium", "low")
 MIN_JUMP_COUNT = 5        # a warning needs at least this many this week ...
@@ -177,7 +178,9 @@ def report(rows: list[dict], days: int = 30, data: str = "auto", now: datetime |
         if r.restricted:  # a source that forbids re-publishing: its indicators are not aggregated either
             continue
         for kind, counter in indicators.items():
-            counter.update(set(r.iocs.get(kind, []) if isinstance(r.iocs, dict) else []))
+            values = set(r.iocs.get(kind, []) if isinstance(r.iocs, dict) else [])
+            # Alerts stored before file names were recognised may still list one as a website.
+            counter.update(v for v in values if kind != "domain" or not is_file_name(v))
 
     series = {"all": forecast(threats.day, today),
               "ransomware": forecast(threats[threats.category == "ransomware_leak"].day, today)}

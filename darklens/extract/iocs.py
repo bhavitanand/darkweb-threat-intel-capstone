@@ -5,6 +5,7 @@ import hashlib
 import ipaddress
 import re
 from collections import OrderedDict
+from urllib.parse import urlsplit
 
 # Deliberately conservative: precision matters more than recall for alerting.
 RE_URL = re.compile(r"\bhttps?://[^\s<>\"')]+", re.I)
@@ -28,7 +29,20 @@ RE_TRX = re.compile(r"\bT[1-9A-HJ-NP-Za-km-z]{33}\b")
 _FAKE_TLDS = {
     "exe", "dll", "zip", "rar", "txt", "pdf", "doc", "docx", "xls", "xlsx", "csv", "sql", "json",
     "png", "jpg", "jpeg", "gif", "py", "js", "html", "php", "bat", "ps1", "7z", "iso", "log", "db",
+    "ttf", "otf", "woff", "woff2", "eot", "orc", "mjs", "cjs", "css",
 }
+
+
+def is_file_name(name: str) -> bool:
+    """True for "report.pdf" and the like, which have the shape of a domain."""
+    return name.rsplit(".", 1)[-1].lower() in _FAKE_TLDS
+
+
+def _host(url: str) -> str:
+    try:
+        return urlsplit(url).netloc.rsplit("@", 1)[-1]
+    except ValueError:  # for example an unclosed "[" where the host should be
+        return ""
 
 _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
@@ -107,10 +121,10 @@ def extract_iocs(text: str) -> dict[str, list[str]]:
     # Domains: exclude ones that are only part of an email, url host already counted, onion, or fake TLD.
     email_domains = {e.split("@", 1)[1] for e in emails}
     domains = []
-    for d in RE_DOMAIN.findall(t):
+    # Of a URL only the host is a website: its path is full of names like "bin.sh" that look the same.
+    for d in RE_DOMAIN.findall(" ".join([RE_URL.sub(" ", t), *map(_host, urls)])):
         dl = d.lower()
-        tld = dl.rsplit(".", 1)[-1]
-        if tld in _FAKE_TLDS or tld == "onion" or dl in email_domains:
+        if is_file_name(dl) or dl.endswith(".onion") or dl in email_domains:
             continue
         if re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", dl):
             continue

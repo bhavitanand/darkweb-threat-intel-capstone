@@ -101,3 +101,8 @@ def test_the_light_query_gives_the_same_report_as_whole_alerts(monkeypatch):
         for data in ("demo", "real"):
             assert trends.report(api._trend_rows(), days=90, data=data) == trends.report(full, days=90, data=data)
         assert not any("signals" in r or "probs" in r for r in api._trend_rows())
+
+
+def test_file_names_stored_earlier_are_not_listed_as_websites():
+    got = trends.report([alert(1, iocs={"domain": ["fa-solid-700.ttf", "evil.example"]})], now=NOW)
+    assert got["top_domains"] == [{"name": "evil.example", "count": 1}]
