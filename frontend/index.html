@@ -13,13 +13,7 @@
     <meta name="twitter:card" content="summary" />
   </head>
   <body>
-    <!-- The site routes with the #hash. A shared link such as /alerts would otherwise open the overview, so move the path into the hash. -->
-    <script>
-      (function () {
-        var p = location.pathname;
-        if (p !== '/' && !/\.[a-z0-9]+$/i.test(p) && !location.hash) location.replace('/#' + p + location.search);
-      })();
-    </script>
+    <script src="/path-to-hash.js"></script>
     <noscript>DarkLens needs JavaScript to show alerts. The source and documentation are on GitHub: github.com/bhavitanand/darkweb-threat-intel-capstone</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
