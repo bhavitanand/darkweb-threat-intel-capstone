@@ -90,3 +90,14 @@ def test_api(monkeypatch):
         assert client.get("/api/analytics?days=1").json()["days"] == 7
         assert client.get("/api/analytics?data=mixed").status_code == 400
         assert client.get("/api/analytics?data=real").json()["totals"]["threats"] == 0
+
+
+def test_the_light_query_gives_the_same_report_as_whole_alerts(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    api = load_app(monkeypatch)
+    with TestClient(api.app):
+        full = api._with_iocs(api._rows())
+        for data in ("demo", "real"):
+            assert trends.report(api._trend_rows(), days=90, data=data) == trends.report(full, days=90, data=data)
+        assert not any("signals" in r or "probs" in r for r in api._trend_rows())

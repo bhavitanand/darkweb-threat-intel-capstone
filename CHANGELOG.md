@@ -13,6 +13,9 @@ All notable changes, newest first. Dates are when the change was made. The proje
 
 ## [Unreleased]
 
+### Fixed
+- The Trends report reads only the columns it uses, so it needs much less memory and time on a small server.
+
 ### Security
 - The website now sends a Content-Security-Policy, and its one inline script moved to a file.
 - Vite and Vitest upgraded (to 8 and 5), clearing the `npm audit` findings. Building the website needs Node 22.12 or later.
