@@ -120,3 +120,10 @@ def test_campaigns_ignore_same_actor_and_link_shared_wallet():
 def test_mitre_mapping():
     from darklens.mitre import techniques
     assert techniques("exploit_sale")[0]["id"] == "T1190" and techniques("benign") == []
+
+
+def test_only_the_host_of_a_url_is_a_website():
+    out = extract_iocs("hxxp://bad[.]site:8080/bin.sh?f=postcss.config.mjs then http://198.51.100.7/fa-solid-700.ttf "
+                       "and (https://files.example.org/a.b/drop.orc), also evil.com and font.woff2")
+    assert sorted(out["domain"]) == ["bad.site", "evil.com", "files.example.org"]
+    assert extract_iocs("broken http://[oops/path and http://x.example.net.")["domain"] == ["x.example.net"]

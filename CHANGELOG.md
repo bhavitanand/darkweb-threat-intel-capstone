@@ -14,6 +14,8 @@ All notable changes, newest first. Dates are when the change was made. The proje
 ## [Unreleased]
 
 ### Fixed
+- The home page statistics are counted by the database instead of loading every alert.
+- File names inside web addresses (such as `bin.sh` or a font file) are no longer recorded as websites.
 - The Trends report reads only the columns it uses, so it needs much less memory and time on a small server.
 
 ### Security

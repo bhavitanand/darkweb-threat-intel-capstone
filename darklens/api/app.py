@@ -229,14 +229,19 @@ def health():
 
 @app.get("/api/stats")
 def stats():
-    rows = _rows()
-    sev = Counter(r["severity"] for r in rows)
-    cat = Counter(r["category"] for r in rows)
-    ioc_counts = Counter(r["type"] for r in con().execute("SELECT type FROM iocs"))
-    demo = sum(1 for r in rows if r["demo"])
-    return {"alerts": len(rows), "items": con().execute("SELECT COUNT(*) c FROM items").fetchone()["c"],
-            "by_severity": dict(sev), "by_category": dict(cat), "ioc_types": dict(ioc_counts),
-            "demo_alerts": demo, "real_alerts": len(rows) - demo,
+    # Counted by the database: the home page asks for this, and loading every alert to count it is too much for a
+    # small server.
+    joined = "FROM alerts a JOIN items i ON i.id=a.item_id"
+
+    def counts(column: str, source: str) -> dict:
+        return {r["k"]: r["c"] for r in con().execute(f"SELECT {column} AS k, COUNT(*) AS c {source} GROUP BY {column}")}
+
+    sev = counts("a.severity", joined)
+    total = sum(sev.values())
+    demo = con().execute(f"SELECT COUNT(*) c {joined} WHERE i.meta LIKE '%\"demo\": true%'").fetchone()["c"]
+    return {"alerts": total, "items": con().execute("SELECT COUNT(*) c FROM items").fetchone()["c"],
+            "by_severity": sev, "by_category": counts("a.category", joined), "ioc_types": counts("type", "FROM iocs"),
+            "demo_alerts": demo, "real_alerts": total - demo,
             "attribution": "Source: Ransomware.live (victim claims). Demo data is synthetic."}
 
 
