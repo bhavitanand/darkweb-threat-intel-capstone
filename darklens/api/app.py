@@ -8,6 +8,7 @@ import os
 import re
 import threading
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
@@ -435,6 +436,31 @@ def _similar(rows: list[dict]) -> list[dict]:
 
 
 _analytics_cache: dict = {}
+_analytics_lock = threading.Lock()
+
+
+def _trend_rows() -> list[dict]:
+    """Only what the trends report reads. Loading whole alerts (text, reasons, probabilities, every indicator) for
+    thousands of rows is too much for a small server."""
+    # Post text is read only to name the victim sector in this week's and last week's claims and breach reports.
+    since = (datetime.now(timezone.utc).date() - timedelta(days=13)).isoformat()
+    q = ("SELECT a.item_id, a.category, a.severity, i.source, i.kind, i.title, i.seen_at, i.actor, i.org, i.country, "
+         "i.meta, CASE WHEN a.category IN ('ransomware_leak', 'credential_dump') AND i.seen_at >= ? "
+         "THEN substr(i.text, 1, 3000) ELSE '' END AS text FROM alerts a JOIN items i ON i.id=a.item_id")
+    rows = []
+    for r in con().execute(q, (since,)):
+        d = dict(r)
+        meta = json.loads(d.pop("meta", None) or "{}")
+        d["demo"], d["restricted"] = bool(meta.get("demo")), bool(meta.get("no_redistribute"))
+        if d["restricted"]:
+            d["text"] = ""
+        d["iocs"] = {}
+        rows.append(d)
+    by_id = {d["item_id"]: d for d in rows}
+    for r in con().execute("SELECT item_id, type, value FROM iocs WHERE type IN ('ipv4', 'domain')"):
+        if r["item_id"] in by_id:
+            by_id[r["item_id"]]["iocs"].setdefault(r["type"], []).append(r["value"])
+    return rows
 
 
 @app.get("/api/analytics")
@@ -444,14 +470,16 @@ def analytics(days: int = 30, data: str = "auto"):
     if data not in ("auto", "real", "demo"):
         raise HTTPException(400, "data must be auto, real or demo")
     days = min(max(days, 7), 90)
-    # Building the report reads every alert, so it is kept until the stored alerts (or the date) change.
+    # Building the report reads every alert, so it is kept until the stored alerts (or the date) change, and only one
+    # is built at a time: visitors who arrive together must not each load the whole table.
     state = con().execute("SELECT COUNT(*) c, MAX(created_at) m FROM alerts").fetchone()
     key = (days, data, state["c"], state["m"], now_iso()[:10])
-    if key not in _analytics_cache:
-        if len(_analytics_cache) >= 32:
-            _analytics_cache.clear()
-        _analytics_cache[key] = trends.report(_with_iocs(_rows()), days=days, data=data)
-    return _analytics_cache[key]
+    with _analytics_lock:
+        if key not in _analytics_cache:
+            if len(_analytics_cache) >= 32:
+                _analytics_cache.clear()
+            _analytics_cache[key] = trends.report(_trend_rows(), days=days, data=data)
+        return _analytics_cache[key]
 
 
 @app.get("/api/watchlist")
