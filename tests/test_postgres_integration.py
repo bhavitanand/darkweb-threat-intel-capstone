@@ -63,3 +63,10 @@ def test_ingest_status_and_prune_use_postgres_correctly(client):
     st = client.get("/api/ingest/status").json()
     assert st["last"]["mode"] == "demo"
     assert db.prune(db.connect(), "2000-01-01") == 0  # exercises the LIKE with a literal percent on Postgres
+
+
+def test_trends_query_runs_on_postgres(client):
+    got = client.get("/api/analytics?days=90")
+    assert got.status_code == 200
+    report = got.json()
+    assert report["data"] == "demo" and report["totals"]["threats"] > 0 and report["top_domains"]
